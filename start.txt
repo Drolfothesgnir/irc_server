@@ -1,0 +1,85 @@
+IRC = Internet Relay Chat
+
+clients can:
+ - choose a nickname
+ - joint channels
+ - send private messages
+ - see users joining/leaving
+ - change nicknames
+ - create channels by simply joining them
+ - become channel operators
+ - kick/ban users
+ - change channel/user modes
+
+Goals:
+ - user registration
+ - user can join channels
+ - user can send private messages
+
+AI generated plan:
+	PART I — Networking foundations
+	
+	1. TCP echo server
+	2. Multiple clients with poll()
+	3. Non-blocking sockets
+	4. Per-client input buffers
+	5. Per-client output buffers
+	
+	
+	PART II — IRC foundations
+	
+	6. IRC line parser
+	7. NICK
+	8. USER
+	9. registration
+	10. numeric replies
+	
+	
+	PART III — Chat
+	
+	11. channels
+	12. JOIN
+	13. PART
+	14. PRIVMSG to user
+	15. PRIVMSG to channel
+	16. QUIT
+	
+	
+	PART IV — Robustness
+	
+	17. PING/PONG
+	18. connection timeouts
+	19. message length limits
+	20. malformed-command handling
+	21. partial send()
+	22. slow clients
+	
+	
+	PART V — Better data structures
+	
+	23. nickname hash table
+	24. channel hash table
+	25. better membership representation
+	
+	
+	PART VI — Advanced systems programming
+	
+	26. replace poll() with epoll()
+	27. load testing
+	28. profiling
+	29. sanitizers
+	30. fuzz the IRC parser
+	
+	
+	OPTIONAL PART VII
+	
+	31. TLS
+	32. channel operators
+	33. MODE
+	34. KICK
+	35. bans
+	36. server-to-server IRC
+
+Log:
+Thu Aug 27 15:06:45 UTC 2026
+    start of development. step 1 - learn how to use TCP
