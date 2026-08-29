@@ -1,6 +1,6 @@
-#include <stdio.h>
+#include "tcp_server_tests.h"
 
 int main(void) {
-    printf("hello from tests\n");
+    lifecycle_test_all();
     return 0;
 }

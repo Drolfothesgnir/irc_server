@@ -1,3 +1,4 @@
-*_test
+*.out
 *.swp
 *.o
+*.d
