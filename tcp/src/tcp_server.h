@@ -88,6 +88,8 @@ TCPStatus tcp_server_disconnect(
     int client_fd
 );
 
+void tcp_client_registry_close(TCPClientRegistry *reg);
+
 void tcp_server_shutdown(
     TCPServer *server
 );

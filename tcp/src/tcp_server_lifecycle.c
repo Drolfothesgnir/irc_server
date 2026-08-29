@@ -125,3 +125,36 @@ TCPStatus tcp_server_init(
         .code = TCP_OK
     };
 }
+
+void tcp_client_registry_close(TCPClientRegistry *reg) {
+    if (reg == NULL) 
+        return;
+
+    // is there such thing as too much defense in C?
+    if (reg->clients != NULL) {
+        size_t i;
+        reg->count = (reg->count <= reg->capacity) ? reg->count : reg->capacity;
+
+        for (i = 0; i < reg->count; i++) {
+            TCPClient *c = &reg->clients[i];
+            close(c->fd);
+        }
+    }
+
+    free(reg->clients);
+    reg->clients = NULL;
+    reg->count = 0;
+    reg->capacity = 0;
+    return;
+} 
+
+void tcp_server_shutdown(TCPServer *server) {
+    if (server == NULL)
+        return;
+
+    tcp_client_registry_close(&server->registry);
+    server->addr = (struct sockaddr_in){0};
+    close(server->fd);
+    server->fd = -1;
+    server->backlog = -1;
+}
