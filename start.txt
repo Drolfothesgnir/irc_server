@@ -81,5 +81,49 @@ AI generated plan:
 	36. server-to-server IRC
 
 Log:
-Thu Aug 27 15:06:45 UTC 2026
+[Thu Aug 27 15:06:45 UTC 2026]
     start of development. step 1 - learn how to use TCP
+
+[Sat Aug 29 06:43:52 UTC 2026]
+    i forgot to log yesterday. yesterday i implemented tcp_server_init() , as always with help of ChatGPT.
+    I realised that i'm addicted to AI. I need to do do things by myself. Configured TCP Makefile and test env.
+
+[Sun Aug 30 10:04:28 UTC 2026]
+    i decided to use open-addressing map for maintaing data for active TCP clients, but i need to learn some theory first.
+    So there are a lot of tradeoffs and decision to make: 
+        - how to store TCP clients
+        - what fields TCPClient struct will have
+            - make it a direct-address map or open-address hashtable?
+        - what to do when client does not receive bytes immediately?
+        - how to perform broadcast when one of the clients does not receive bytes immediately?
+
+[Mon Aug 31 07:44:03 UTC 2026]
+    - discuss sparsity of file descriptors in direct-address map (shutdown)
+    - solve slow consumer problem (fan-in/output queue overflow)
+    - ChatGPT told me to save this invariants:
+        Invariant 1:
+	Every unsent byte belongs to exactly one client's output queue.
+	
+	Invariant 2:
+	If output queue is empty:
+	    EPOLLOUT is disabled.
+	
+	Invariant 3:
+	If send() returns EAGAIN and queue isn't empty:
+	    EPOLLOUT is enabled.
+	
+	Invariant 4:
+	We never discard a partially sent message accidentally.
+	
+	Invariant 5:
+	queued_bytes can never exceed MAX_OUTPUT_QUEUE.
+
+[Tue Sep  1 08:28:01 UTC 2026]
+    i think i will use unsigned char circular buffer as output queue.
+    sendmsg() will be used to gather bytes from head and tail in case of wrapped message.
+    client registry will be a dynamic direct address table with client FDs as keys and TCPClient object as values.
+    it will be resized when unregistered client will have FD larger than size of the map. max size will probably be _SO_OPEN_MAX.
+    TCP will probably communicate with IRC via TCP events struct with dedicated data array.
+
+[Thu Sep  3 14:56:59 UTC 2026]
+    today i've reorganized whole project file structure and started implementing TCP internals
