@@ -4,31 +4,10 @@ AddrQResult addr_queue_push(AddrQ *aq, int addr, size_t len) {
     if (aq == NULL)
         return ADDR_Q_ERR_INV_PTR;
 
-    if (
-            aq->head >= aq->cap ||
-            aq->len > aq->cap ||
-            aq->cap > aq->max_cap ||
-            aq->max_cap > ADDR_Q_MAX_ADDRS
-       )
-        return ADDR_Q_ERR_CORRUPTED_BOUNDS;
-
-    if (aq->ads == NULL)
-        return ADDR_Q_ERR_NULL_BUF;
-
-    if (aq->len + 1 > aq->cap) {
-        size_t new_cap = 2 * aq->cap;
-        if (new_cap > aq->max_cap)
-            new_cap = aq->max_cap;
-
-        // BROKEN!!!!
-        struct addr_descriptor *buf = realloc(aq->ads, new_cap);
-        if (buf == NULL)
-            return ADDR_Q_ERR_ALLOC;
-
-        aq->ads = buf;
-        aq->cap = new_cap;
-    }
-
+    AddrQResult res = addr_queue_reserve(aq, aq->len + 1);
+    if (res != ADDR_Q_OK)
+        return res;
+    
     size_t tail = (aq->head + aq->len) % aq->cap;
     aq->ads[tail].addr = addr;
     aq->ads[tail].len = len;

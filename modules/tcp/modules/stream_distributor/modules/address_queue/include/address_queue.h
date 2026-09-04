@@ -41,13 +41,17 @@ typedef enum {
     ADDR_Q_ERR_NULL_BUF,
     ADDR_Q_ERR_OUT_OF_MEM,
     ADDR_Q_ERR_CAP_MEM_OVERFLOW,
-    ADDR_Q_ERR_CORRUPTED_BOUNDS
+    ADDR_Q_ERR_CORRUPTED_BOUNDS,
+    ADDR_Q_ERR_INV_ARG_PTR,
+    ADDR_Q_ERR_TAKE_TOO_MUCH
 } AddrQResult;
 
 AddrQResult addr_queue_init(AddrQ *aq, size_t cap, size_t max_cap);
 AddrQResult addr_queue_push(AddrQ *aq, int addr, size_t len);
-AddrQResult addr_queue_peek(AddrQ *aq, int *addr, size_t *len);
+AddrQResult addr_queue_peek(const AddrQ *aq, int *addr, size_t *len);
 AddrQResult addr_queue_take(AddrQ *aq, size_t n);
+AddrQResult addr_queue_reserve(AddrQ *aq, size_t min_cap);
+AddrQResult addr_queue_unsafe_resize(AddrQ *aq, size_t new_cap);
 void addr_queue_destroy(AddrQ *aq);
 
 #endif
