@@ -49,3 +49,66 @@ void test_addr_queue_init_ok(void) {
     addr_queue_destroy(&aq);
     printf("[addr_queue]: test_addr_queue_init_ok passed\n");
 }
+
+void test_addr_queue_reserve_corrupted_bounds(void) {
+    AddrQ aq = {0};
+    AddrQResult res = addr_queue_init(&aq, 10, 100);
+    assert(res == ADDR_Q_OK);
+
+    // length is out of bounds
+    aq.len = 12;
+    res = addr_queue_reserve(&aq, 20);
+    assert(res == ADDR_Q_ERR_CORRUPTED_BOUNDS);
+
+    // cap > max_cap
+    aq.len = 0;
+    aq.cap = 200;
+    res = addr_queue_reserve(&aq, 20);
+    assert(res == ADDR_Q_ERR_CORRUPTED_BOUNDS);
+
+    // head is out of bounds
+    aq.cap = 10;
+    aq.head = 20;
+    res = addr_queue_reserve(&aq, 20);
+    assert(res == ADDR_Q_ERR_CORRUPTED_BOUNDS);
+
+    // max_cap overflow
+    aq.head = 0;
+    *(size_t *)&aq.max_cap = 2 * ADDR_Q_MAX_ADDRS;
+    res = addr_queue_reserve(&aq, 20);
+    assert(res == ADDR_Q_ERR_CORRUPTED_BOUNDS);
+
+    addr_queue_destroy(&aq);
+    printf("[addr_queue]: test_addr_queue_corrupted_bounds passed\n");
+}
+
+void test_addr_queue_reserve_out_of_mem(void) {
+    AddrQ aq = {0};
+    AddrQResult res = addr_queue_init(&aq, 5, 10);
+    assert(res == ADDR_Q_OK);
+
+    res = addr_queue_reserve(&aq, 20);
+    assert(res == ADDR_Q_ERR_CAP_MEM_OVERFLOW);
+
+    addr_queue_destroy(&aq);
+    printf("[addr_queue]: test_addr_queue_reserve_out_of_mem passed\n");
+}
+
+void test_addr_queue_reserve_invalid_ptr(void) {
+    AddrQResult res = addr_queue_reserve(NULL, 10);
+    assert(res == ADDR_Q_ERR_INV_PTR);
+    printf("[addr_queue]: test_addr_queue_reserve_inv_ptr passed\n");
+}
+
+void test_addr_queue_reserve_null_buf(void) {
+    AddrQ aq = {0};
+    AddrQResult res = addr_queue_init(&aq, 5, 10);
+    assert(res == ADDR_Q_OK);
+
+    aq.ads = NULL;
+    res = addr_queue_reserve(&aq, 20);
+    assert(res == ADDR_Q_ERR_NULL_BUF);
+
+    addr_queue_destroy(&aq);
+    printf("[addr_queue]: test_addr_queue_reserve_null_buf passed\n");
+}

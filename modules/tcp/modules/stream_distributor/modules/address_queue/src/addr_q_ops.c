@@ -40,7 +40,7 @@ AddrQResult addr_queue_take(AddrQ *aq, size_t n) {
         return ADDR_Q_ERR_INV_PTR;
 
     if (n == 0)
-        return ADDR_Q_OK;
+        return ADDR_Q_ERR_TAKE_ZERO;
 
     if (aq->len == 0)
         return ADDR_Q_ERR_EMPTY;

@@ -47,7 +47,8 @@ typedef enum {
     ADDR_Q_ERR_CAP_MEM_OVERFLOW,
     ADDR_Q_ERR_CORRUPTED_BOUNDS,
     ADDR_Q_ERR_INV_ARG_PTR,
-    ADDR_Q_ERR_TAKE_TOO_MUCH
+    ADDR_Q_ERR_TAKE_TOO_MUCH,
+    ADDR_Q_ERR_TAKE_ZERO
 } AddrQResult;
 
 AddrQResult addr_queue_init(AddrQ *aq, size_t cap, size_t max_cap);
