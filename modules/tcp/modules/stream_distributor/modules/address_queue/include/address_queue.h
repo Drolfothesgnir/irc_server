@@ -1,3 +1,7 @@
+/* 
+    Address Queue is essentially responsible for remembering of how 
+    many bytes of some stream each client/target/address/id registered must receive.
+*/
 #ifndef ADDRESS_QUEUE_H
 #define ADDRESS_QUEUE_H
 

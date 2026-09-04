@@ -8,8 +8,11 @@ AddrQResult addr_queue_init(AddrQ *aq, size_t cap, size_t max_cap) {
     if (aq == NULL)
         return ADDR_Q_ERR_INV_PTR;
 
-    if (cap > max_cap || max_cap > ADDR_Q_MAX_ADDRS)
+    if (max_cap > ADDR_Q_MAX_ADDRS)
         return ADDR_Q_ERR_CAP_MEM_OVERFLOW;
+
+    if (cap > max_cap)
+        return ADDR_Q_ERR_CORRUPTED_BOUNDS;
 
     if (cap == 0 || max_cap == 0)
         return ADDR_Q_ERR_EMPTY;

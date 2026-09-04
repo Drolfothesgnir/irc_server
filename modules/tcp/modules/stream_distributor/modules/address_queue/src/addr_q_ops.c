@@ -4,6 +4,9 @@ AddrQResult addr_queue_push(AddrQ *aq, int addr, size_t len) {
     if (aq == NULL)
         return ADDR_Q_ERR_INV_PTR;
 
+    if (len == 0)
+        return ADDR_Q_ERR_EMPTY;
+
     AddrQResult res = addr_queue_reserve(aq, aq->len + 1);
     if (res != ADDR_Q_OK)
         return res;
