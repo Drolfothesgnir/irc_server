@@ -2,97 +2,88 @@
 #define TCP_SERVER_H
 
 #include <stddef.h>
-#include <netinet/in.h>
+
+#include "block_arena.h"
+#include "stream_pool.h"
+#include "ref_pool.h"
+#include "client_registry.h"
+#include "tcp_events.h"
+#include "tcp_errors.h"
+
+typedef enum {
+    TCP_PEND_OVFLW_POL_NO_WRITE,
+    TCP_PEND_OVFLW_POL_DROP_CONN
+} TCPPendingOverflowPol;
 
 typedef struct {
-    int fd;
-    struct sockaddr_in addr;
-} TCPClient;
+    size_t max_pending_bytes_per_client;
+    size_t block_arena_block_size;
+    size_t block_arena_capacity;
+    size_t block_arena_max_capacity;
+    size_t stream_pool_capacity;
+    size_t stream_pool_max_capacity;
+    size_t ref_pool_capacity;
+    size_t ref_pool_max_capacity;
+    size_t client_registry_clients_capacity;
+    size_t client_registry_active_capacity;
+    size_t client_registry_max_clients;
+    size_t events_events_capacity;
+    size_t events_events_max_capacity;
+    size_t events_data_capacity;
+    size_t events_data_max_capacity;
+    size_t err_desc_capacity;
+    size_t err_desc_max_capacity;
+    size_t max_send_bytes_per_client;
+    TCPPendingOverflowPol overflow_policy;
+} TCPServerConfig;
 
 typedef struct {
-    TCPClient *clients;
-    size_t count;
-    size_t capacity;
-} TCPClientRegistry;
-
-typedef struct {
-    TCPClientRegistry registry;
-
-    struct sockaddr_in addr;
-
-    int fd;
-    int backlog;
+    TCPServerConfig config;
+    BlockArena block_arena;
+    StreamPool stream_pool;
+    RefPool ref_pool;
+    ClientRegistry reg;
+    TCPEvents events;
+    char *err_desc;
 } TCPServer;
 
+TCPError tcp_server_init(
+        TCPServer *server,
+        TCPServerConfig config
+        );
 
-typedef enum {
-    TCP_OK,
+TCPError tcp_server_send(
+        TCPServer *server,
+        int cfd,
+        const unsigned char *stream,
+        size_t len
+        );
 
-    TCP_ERR_INVALID_ARGUMENT,
-    TCP_ERR_INVALID_PORT,
-    TCP_ERR_SOCKET,
-    TCP_ERR_SETSOCKOPT,
-    TCP_ERR_BIND,
-    TCP_ERR_ALLOC,
-    TCP_ERR_LISTEN,
-    TCP_ERR_ACCEPT,
-    TCP_ERR_RECV,
-    TCP_ERR_SEND,
-    TCP_ERR_INTERNAL
-} TCPResult;
+TCPError tcp_server_send_multiple(
+        TCPServer *server,
+        const int *fds,
+        size_t n_fds,
+        const unsigned char *data,
+        size_t len
+        );
 
-typedef struct {
-    TCPResult code;
-    int sys_errno;
-} TCPStatus;
+TCPError tcp_server_send_all(
+        TCPServer *server,
+        const unsigned char *data,
+        size_t len
+        );
 
-typedef enum {
-    TCP_EVENT_CONNECTED,
-    TCP_EVENT_DATA,
-    TCP_EVENT_DISCONNECTED
-} TCPEventType;
+TCPError tcp_server_disconnect(
+        TCPServer *server,
+        int cfd
+        );
 
-
-typedef struct {
-    TCPEventType type;
-
-    int client_fd;
-
-    size_t data_len;
-} TCPEvent;
-
-
-TCPStatus tcp_server_init(
-    TCPServer *server,
-    int port,
-    int backlog,
-    size_t max_clients
-);
-
-TCPStatus tcp_server_next_event(
-    TCPServer *server,
-    TCPEvent *event,
-    void *buf,
-    size_t buf_capacity
-);
-
-TCPStatus tcp_server_send(
-    TCPServer *server,
-    int client_fd,
-    const void *data,
-    size_t len
-);
-
-TCPStatus tcp_server_disconnect(
-    TCPServer *server,
-    int client_fd
-);
-
-void tcp_client_registry_close(TCPClientRegistry *reg);
+TCPError tcp_server_wait_for_events(
+        TCPServer *server
+        );
 
 void tcp_server_shutdown(
-    TCPServer *server
-);
+        TCPError *server
+        );
 
-const char *tcp_result_string(TCPResult result);
 #endif

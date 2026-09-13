@@ -1,4 +1,4 @@
-IRC = Internet Relay Chat
+IRC = Internet Relay ChatG
 
 clients can:
  - choose a nickname
@@ -127,3 +127,37 @@ Log:
 
 [Thu Sep  3 14:56:59 UTC 2026]
     today i've reorganized whole project file structure and started implementing TCP internals
+
+[Sat Sep  5 08:45:05 UTC 2026]
+    i've spent two days designing a data structure which turned out to be meaningless.
+    circular buffer output queue has blocking problem - if head of the queue is a slow consumer
+    then it will block all other clients from receiving bytes by blocking send operation.
+
+[Sat Sep  5 13:21:20 UTC 2026]
+    so, now the next best candidate for the output queue is linked-block-based struct of two arenas,
+    where byte order is preserved and slow consumers will not block others.
+    client registry will be dynamic direct-address table + active FDs list for faster traversal.
+    the regsitry should NOT perform socket closing by itself - TCP should.
+
+[Tue Sep  8 14:24:59 UTC 2026]
+    TODO: don't forget to implement absolute hardcoded limits for dynamic structures sizes
+
+[Wed Sep  9 05:17:13 UTC 2026]
+    Define MAX_FLUSH_BYTES, because i don't need neither short sends nor one client blocking others by waiting until all bytes are sent.
+    It's called fairness issue. it occures because some client can receive bytes faster than others so in case complete flushing they
+    will be addressed mor than slower ones.
+    IMPORTANT!!! attempt sending data to clients upon just receiving the message because it may violate current byte order. So immediate sends
+    only appropriate if clients output queue is empty.
+    I should have think about broadcasting when was designing the output queue. Current design is not 
+    Why not create client table as table of semi-chained cells like StreamPool? probably because clients can be sparse and FDs can scatter.
+
+[Thu Sep 10 19:10:38 UTC 2026]
+    so output is now orchestrated by TCP with use of 3 subparts - ref pool, stream pool and block arena. idea:
+    top to bottom - clients own chains of stream refs. one ref chain can be owned only by one client. one stream ref can reference only one stream. 
+    stream pool is a table of streams and free streams are chained together. one stream can be referenced by multiple refs. stream own block chain. 
+    one block chain can be owned only by one stream. each block owns a byte range in the actual data. one data cell can be owned only by one block.
+    !!!IMPORTANT!!! - design things from top to bottom - not from middle to bottom, not from middle to top and not from bottom to top. it's hard
+    but it's rewarding.
+
+[Sun Sep 13 18:46:32 UTC 2026]
+    wrote some code today, yay!!!!
