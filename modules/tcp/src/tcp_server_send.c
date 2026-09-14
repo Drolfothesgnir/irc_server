@@ -1,210 +1,119 @@
 #include <stddef.h>
-#include <string.h>
 #include <stdbool.h>
-#include <unistd.h>
-#include <errno.h>
-#include <sys/socket.h>
 
 #include "tcp_server.h"
+#include "tcp_server_internals.h"
 #include "tcp_errors_internals.h"
 #include "client_registry.h"
-#include "ref_pool.h"
-#include "stream_pool.h"
-#include "block_arena.h"
 
-// likely will go into tcp_internals.h
-static struct send_result {
-    size_t bytes_sent;
-    int sys_err;
-};
-
-// likely will go into tcp_internals.h
-static struct send_result send_data(
-    int cfd, 
-    const unsigned char *data,
-    size_t len,
-    size_t send_budget
-);
-
-// likely will go into tcp_internals.h
-static TCPError enqueue_data(
+TCPError tcp_server_send(
     TCPServer *server,
     int cfd,
     const unsigned char *data,
-    size_t len
-);
-
-TCPError tcp_server_send(
-        TCPServer *server,
-        int cfd,
-        const unsigned char *data,
-        size_t len
-        )
+    size_t len)
 {
     if (server == NULL)
         return tcp_error_null_server(TCP_OP_SEND);
 
-    if (data == NULL || len == 0)
-        return tcp_error_null_empty_data(TCP_OP_SEND);
+    /*
+     * Sending zero bytes is a valid no-op.
+     * data may therefore be NULL when len == 0.
+     */
+    if (len == 0)
+        return tcp_error_no_err();
 
-    bool client_active;
-    // we haven't discussed this method but it's essentially returns true
-    // if cfd is registered without need of expose client registry's internals
-    ClientRegistryResult cr_res = client_registry_is_active(&server->reg, cfd, &client_active);
-    if (cr_res != CLIENT_REGISTRY_OK)
-        // do return TCPError based on result
-        // maybe use some helper
+    if (data == NULL)
+        return tcp_error_null_data(TCP_OP_SEND);
 
-    if (!client_active)
+    /*
+     * Resolve the fd once.
+     *
+     * Contract:
+     *   CLIENT_REGISTRY_OK        -> client is valid and non-NULL
+     *   CLIENT_REGISTRY_NOT_FOUND -> cfd is not an active client
+     *   anything else             -> actual registry failure
+     */
+    ClientData *client = NULL;
+
+    ClientRegistryResult cr =
+        client_registry_get(
+            &server->reg,
+            cfd,
+            &client
+        );
+
+    if (cr == CLIENT_REGISTRY_NOT_FOUND)
         return tcp_error_client_not_found(TCP_OP_SEND);
 
-    // for case when some bytes were sent without enqueuing
-    size_t offset = 0;
-
-    // if client's output queue is empty attempt to send the message
-    // without storing it first
-    if (server->reg.clients[cfd].bytes_pending == 0) {
-        struct send_result res = send_data(
-            cfd, 
-            data, 
-            len, 
-            server->config.max_send_bytes_per_client
+    if (cr != CLIENT_REGISTRY_OK)
+        return tcp_error_client_registry_err(
+            cr,
+            TCP_OP_SEND
         );
 
-        if (res.sys_err != 0) {
-            // actually this is the place to decide what to do next
-            // if client connection wasn't shutdown then save bytes
-            // in the queue and return an error. 
-            // if this was a case then remove client's data from the registry
-            // and return an error
-        }
-
-        // if all bytes were send the job is - done return success
-        if (res.bytes_sent == len)
-            return tcp_error_no_err();
-
-        // otherwise enqueue the data remains
-        offset = res.bytes_sent;
-    }
-
-    return enqueue_data(
-        server,
-        cfd,
-        data + offset,
-        len - offset
-    );
-}
-
-static struct send_result send_data(
-    int cfd, 
-    const unsigned char *data,
-    size_t len,
-    size_t send_budget
-)
-{
-    struct send_result res = {0};
-    ssize_t result;
-
-    while (res.bytes_sent < len && res.bytes_sent < send_budget) {
-        result = send(
-            cfd,
-            data + res.bytes_sent,
-            len - res.bytes_sent
-            MSG_NOSIGNAL
+    /*
+     * Registry guarantees this on CLIENT_REGISTRY_OK.
+     * Could later be an assert() in debug builds.
+     */
+    if (client == NULL)
+        return tcp_error_internal(
+            server,
+            TCP_OP_SEND,
+            "client_registry_get() returned OK with NULL client"
         );
 
-        if (result == -1) {
-            res.sys_err = errno;
-            return res;
-        }
+    /*
+     * We only need to modify epoll interest when the queue
+     * transitions from empty -> non-empty.
+     */
+    bool was_empty =
+        client->output.bytes_pending == 0;
 
-        res.bytes_sent += result;
-    }
-
-    return res;
-}
-
-static TCPError enqueue_data(
-TCPServer *server,
-int cfd,
-const unsigned char *data,
-size_t len
-) {
-    // this method presumed to be internal so i'll skip pionters and
-    // some sanity checks there
-    // we assume cfd is ok
-    
-    // 1. check resources availability
-    bool ref_available;
-    bool stream_available;
-    bool blocks_available;
-
-    RefPoolResult rp_res = ref_pool_slots_available(
-        &server->ref_pool,
-        1,
-        &ref_available
-    );
-
-    if (rp_res != REF_POOL_OK)
-        // handle error - return TCPError based on the result
-
-    StreamPoolResult sp_res = stream_pool_slots_available(
-        &server->stream_pool,
-        1,
-        &stream_available
-    );
-
-    if (sp_res != STREAM_POOL_OK)
-        // same stuff
-
-    // pay attention that block arena availability is measured in bytes
-    // why streams and refs measured in places/slots
-    BlockArenaResult ba_res = block_arena_bytes_available(
-        &server->block_arena,
-        len,
-        &blocks_available
-    );
-
-    if (ba_res != BLOCK_ARENA_OK)
-        // same stuff
-
-    // 2. reserve resources
-    if (!ref_available) {
-        rp_res = ref_pool_reserve_slots(
-            &server->ref_pool,
-            1
-        );
-
-        if (rp_res != REF_POOL_OK) {
-            // handle allocation error...
-            // i forgot edge cases
-        }
-    }
-
-    if (!stream_available) {
-        sp_res = stream_pool_reserve_slots(
-            &server->stream_pool,
-            1
-        );
-
-        if (sp_res != STREAM_POOL_OK) {
-            // handle allocation error...
-            // i forgot edge cases
-        }    
-    }
-
-    if (!blocks_available) {
-        ba_res = block_arena_reserve_bytes(
-            &server->block_arena,
+    /*
+     * enqueue_data() is atomic:
+     *
+     * success:
+     *     the entire stream belongs to TCP
+     *
+     * failure:
+     *     client's logical output remains unchanged
+     */
+    TCPError err =
+        enqueue_data(
+            server,
+            client,
+            data,
             len
         );
 
-        if (ba_res != BLOCK_ARENA_OK) {
-            // handle allocation error...
-            // i forgot edge cases
-        }
+    if (tcp_is_error(err))
+        return err;
+
+    /*
+     * A previously non-empty output queue should already
+     * have EPOLLOUT enabled.
+     */
+    if (!was_empty)
+        return tcp_error_no_err();
+
+    err = enable_epollout(server, cfd);
+
+    if (tcp_is_error(err)) {
+        /*
+         * The stream has been enqueued, but TCP can no longer
+         * safely rely on epoll to make progress for this client.
+         *
+         * Restore the server to a valid state by dropping the
+         * affected client.
+         *
+         * IMPORTANT:
+         * drop_client_silent() must NOT write server->err_desc,
+         * because err.description may point to that buffer.
+         */
+        drop_client_silent(server, cfd);
+
+        return err;
     }
 
-    // 3. write acutal data into the output queue
-    // 3.1 append stream
-    // my head hurts...
+    return tcp_error_no_err();
+}
