@@ -161,3 +161,9 @@ Log:
 
 [Sun Sep 13 18:46:32 UTC 2026]
     wrote some code today, yay!!!!
+
+[Tue Sep 15 12:01:13 UTC 2026]
+    there are another few decisions to be made:
+        - who decides what to do with slow clients - IRC or TCP?
+        - what if length of the message to be sent equals or is a little bit shorter then per-client maximum?
+        - how to notify the caller of tcp_send_multiple() of slow clients?

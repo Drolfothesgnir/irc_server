@@ -26,6 +26,11 @@ TCPError tcp_server_send(
         return tcp_error_null_data(TCP_OP_SEND);
 
     /*
+     * preventing output overflow
+     */
+    if (len > &server->config.max_message_size)
+        return tcp_error_message_too_long(TCP_OP_SEND);
+    /*
      * Resolve the fd once.
      *
      * Contract:
@@ -62,6 +67,14 @@ TCPError tcp_server_send(
             "client_registry_get() returned OK with NULL client"
         );
 
+    /*  
+     * preventing client's output overflow.
+     * notice how there is a substraction instead of addition because it prevents size_t overflow
+     */
+    size_t byte_limit = server->config.max_pending_bytes_per_client; 
+    if (len > byte_limit - &client->output.bytes_pending)
+        return tcp_error_client_output_overflow(TCP_OP_SEND);
+        
     /*
      * We only need to modify epoll interest when the queue
      * transitions from empty -> non-empty.
@@ -96,9 +109,9 @@ TCPError tcp_server_send(
     if (!was_empty)
         return tcp_error_no_err();
 
-    err = enable_epollout(server, cfd);
+    int sys_err = enable_epollout(server, cfd);
 
-    if (tcp_is_error(err)) {
+    if (sys_err != 0) {
         /*
          * The stream has been enqueued, but TCP can no longer
          * safely rely on epoll to make progress for this client.
@@ -112,7 +125,7 @@ TCPError tcp_server_send(
          */
         drop_client_silent(server, cfd);
 
-        return err;
+        return tcp_error_sys_err(server, TCP_OP_SEND, sys_err;
     }
 
     return tcp_error_no_err();

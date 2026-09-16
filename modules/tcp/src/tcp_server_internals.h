@@ -18,7 +18,12 @@ TCPError enable_epollout(
     int cfd
 );
 
-void drop_client(
+TCPError handle_slow_client(
+    TCPServer *server,
+    ClientData *client
+);
+
+void drop_client_silent(
     TCPServer *server,
     int cfd
 );
