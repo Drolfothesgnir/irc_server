@@ -167,3 +167,10 @@ Log:
         - who decides what to do with slow clients - IRC or TCP?
         - what if length of the message to be sent equals or is a little bit shorter then per-client maximum?
         - how to notify the caller of tcp_send_multiple() of slow clients?
+
+[Thu Sep 17 11:44:10 UTC 2026]
+    ChatGPT told me that i should replace all similar autoresizing arenas with one general created with macros.
+    I like this idea.
+
+[Thu Sep 17 19:59:53 UTC 2026]
+    I've created typed storage which i can reuse in different submodules
