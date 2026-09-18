@@ -1,8 +1,10 @@
+#ifndef TYPED_STORAGE_H
 #define TYPED_STORAGE_H
 
 #include <stddef.h>
 #include <assert.h>
 #include <stdint.h>
+#include <stdlib.h>
 
 typedef enum {
     STORAGE_OK = 0,
@@ -60,21 +62,22 @@ Name##_init(                                                            \
     size_t max_capacity                                                 \
 )                                                                       \
 {                                                                       \
-    if (storage == NULL)                                                \
-        return STORAGE_INVALID_BOUNDS;                                  \
+    assert(storage != NULL);                                            \
+                                                                        \
+    storage->data = NULL;                                               \
+    storage->capacity = 0;                                              \
+    storage->max_capacity = 0;                                          \
                                                                         \
     if (initial_capacity > max_capacity)                                \
         return STORAGE_INVALID_BOUNDS;                                  \
                                                                         \
-    storage->data = NULL;                                               \
-    storage->capacity = 0;                                              \
+    if (max_capacity > SIZE_MAX / sizeof(Type))                         \
+        return STORAGE_INVALID_BOUNDS;                                  \
+                                                                        \
     storage->max_capacity = max_capacity;                               \
                                                                         \
     if (initial_capacity == 0)                                          \
         return STORAGE_OK;                                              \
-                                                                        \
-    if (initial_capacity > SIZE_MAX / sizeof(Type))                     \
-        return STORAGE_INVALID_BOUND;                                   \
                                                                         \
     storage->data = malloc(initial_capacity * sizeof(Type));            \
     if (storage->data == NULL)                                          \
@@ -86,6 +89,7 @@ Name##_init(                                                            \
 }                                                                       \
                                                                         \
 void Name##_destroy(Name *storage)                                      \
+{                                                                       \
     assert(storage != NULL);                                            \
                                                                         \
     free(storage->data);                                                \
@@ -101,7 +105,7 @@ StorageResult Name##_ensure_capacity(                                   \
 {                                                                       \
     assert(storage != NULL);                                            \
                                                                         \
-    if (required_capacity <= storage_capacity)                          \
+    if (required_capacity <= storage->capacity)                         \
         return STORAGE_OK;                                              \
                                                                         \
     if (required_capacity > storage->max_capacity)                      \
@@ -119,9 +123,6 @@ StorageResult Name##_ensure_capacity(                                   \
         new_capacity *= 2;                                              \
     }                                                                   \
                                                                         \
-    if (new_capacity > SIZE_MAX / sizeof(Type))                         \
-        return STORAGE_MAX_CAPACITY;                                    \
-                                                                        \
     void *new_data = realloc(                                           \
         storage->data,                                                  \
         new_capacity * sizeof(Type)                                     \
@@ -135,3 +136,5 @@ StorageResult Name##_ensure_capacity(                                   \
                                                                         \
     return STORAGE_OK;                                                  \
 }                                                                       
+
+#endif
