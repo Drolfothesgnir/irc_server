@@ -90,6 +90,8 @@ StreamPoolResult stream_pool_init(
         );
 
 /*
+ * stream_pool_get_unchecked returns a pointer to the OutputStream on index stream_i.
+ *
  * Precondition:
  *     stream_pool != NULL
  *     stream_i < storage.capacity

@@ -7,7 +7,7 @@
 #include "typed_storage.h"
 
 typedef enum {
-    LIST_OK,
+    LIST_OK = 0,
     LIST_INVALID_BOUNDS,
     LIST_ALLOC_FAILED,
     LIST_MAX_CAPACITY,

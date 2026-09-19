@@ -3,14 +3,13 @@
 
 #include "tcp_server.h"
 #include "tcp_server_internals.h"
-#include "tcp_errors.h"
 #include "tcp_errors_internals.h"
 #include "client_registry.h"
 #include "send_failure_report.h"
+#include "send_targets.h"
 #include "ref_pool.h"
 #include "stream_pool.h"
 #include "block_arena.h"
-#include "output.h" // contains shared OutputStream and OutputRef
 
 TCPError tcp_server_send_multiple(
 	TCPServer *server,
@@ -22,7 +21,8 @@ TCPError tcp_server_send_multiple(
     if (server == NULL)
         return tcp_error_null_server(TCP_OP_SEND_MULTIPLE);
 
-    send_failure_report_clear(&server->send_report);
+    SendFailureReport_clear(&server->send_report);
+    SendTargets_clear(&server->send_targets);
 
     /*
      * Sending zero bytes is a valid no-op.
@@ -40,9 +40,128 @@ TCPError tcp_server_send_multiple(
     if (len > server->config.max_message_size)
         return tcp_error_message_too_long(TCP_OP_SEND_MULTIPLE);
 
-    RefPoolResult rp_res;
-    StreamPoolResult sp_res;
-    BlockArenaResult ba_res;
+    ListResult list_res = SendTargets_ensure_available(server.send_targets, n_fds);
+    if (list_res != LIST_OK)
+        return tcp_error_send_targets_err(
+            server,
+            TCP_OP_SEND_MULTIPLE,
+            list_res
+        );
+
+    list_res = SendFailureReport_ensure_available(
+        &server->send_report,
+        n_fds
+    );
+    if (list_res != LIST_OK)
+        return tcp_error_send_failure_report(
+            server,
+            TCP_OP_SEND_MULTIPLE
+            sfr_res
+        );
+
+    /*
+     * FILTERING
+     */
+    int cfd;
+    ClientData *client_data;
+    for (size_t i = 0; i < n_fds; i++) {
+        cfd = *(fds + i);
+        client_data = client_registry_get_unchecked(&server->reg, cfd);
+
+        if (client_data = NULL) {
+            SendFailureReport_push_failure_unchecked(
+                &server->send_report,
+                SEND_FAILURE_TYPE_CLIENT_NOT_FOUND,
+                cfd,
+                0
+            );
+            continue;
+        }
+
+        if (len > server->config.max_pending_bytes_per_client - client_data->output.bytes_pending) {
+            SendFailureReport_push_failure_unchecked(
+                &server->send_report,
+                SEND_FAILURE_TYPE_CLIENT_OUTPUT_OVERFLOW,
+                cfd,
+                0
+            );
+            continue;
+        }
+            
+        SendTargets_push_unchecked(&server->send_targets, cfd);
+    }
+
+    size_t n_targets = server->send_targets.len;
+
+    if (n_targets == 0)
+        return tcp_error_no_err();
+
+    /*
+     * PREPARE
+     */
+    RefPoolResult rp_res = ref_pool_ensure_available(
+        &server->ref_pool,
+        n_targets
+    );
+    if (rp_res != REF_POOL_OK)
+        return tcp_err_ref_pool_err(
+            server,
+            TCP_OP_SEND_MULTIPLE,
+            rp_res
+        );
+
+    StreamPoolResult sp_res = stream_pool_ensure_available(
+        &server->stream_pool,
+        1
+    );
+    if (sp_res != STREAM_POOL_OK)
+        return tcp_err_stream_pool(
+            server,
+            TCP_OP_SEND_MULTIPLE,
+            sp_res
+        );
+
+    BlockArenaResult ba_res = block_arena_ensure_available_bytes(
+        &server->block_arena,
+        len
+    );
+    if (ba_res != BLOCK_ARENA_OK)
+        return tcp_error_block_arena_err(
+            server,
+            TCP_OP_SEND_MULTIPLE,
+            ba_res
+        );
+
+    /*
+     * PUBLISH
+     */
+    size_t head_block;
+    size_t tail_block;
+    block_arena_write_unchecked(
+        &server->block_arena,
+        data,
+        len,
+        &head_block,
+        &tail_block
+    );
+
+    size_t stream_i = stream_pool_alloc_unchecked(
+        &server->stream_pool
+    );
+
+    OutputStream *stream = stream_pool_get_unchecked(
+        &server->stream_pool
+    );
+
+    stream->head_block = head_block;
+    stream->tail_block = tail_block;
+    stream->len = len;
+    stream->ref_count = n_targets;
+    stream->next_free = NO_STREAM;
+
+    
+    
+       ///////////////////////////////////////////////////////////////////////// 
     SendFailureReportResult sfr_res;
 
     /* PREPARE */
@@ -83,17 +202,6 @@ TCPError tcp_server_send_multiple(
             ba_res
         );
 
-    sfr_res = send_failure_report_ensure_available(
-        &server->send_report,
-        n_fds
-    );
-
-    if (sfr_res != SEND_FAILURE_REPORT_OK)
-        return tcp_error_send_failure_report(
-            server,
-            TCP_OP_SEND_MULTIPLE
-            sfr_res
-        );
 
     /* CONSTRUCT */
 
