@@ -174,3 +174,6 @@ Log:
 
 [Thu Sep 17 19:59:53 UTC 2026]
     I've created typed storage which i can reuse in different submodules
+
+[Sat Sep 19 15:17:07 UTC 2026]
+    I've created typed list on top of the typed storage. those things will remove a lot of repeatable code.
