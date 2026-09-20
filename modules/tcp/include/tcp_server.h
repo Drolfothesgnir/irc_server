@@ -1,7 +1,3 @@
-/*
- * TODO: write docs for send_multi; include unique FDs in contract, define precondition,
- * explain results, possible errors and when client is dropped
- */
 #ifndef TCP_SERVER_H
 #define TCP_SERVER_H
 
@@ -61,6 +57,50 @@ TCPError tcp_server_send(
         size_t len
         );
 
+/*
+ * tcp_server_send_multiple puts message data into the output queues of clients listed
+ * in fds.
+ *
+ * For missing clients and clients whose output limit would be exceeded, no output is
+ * enqueued and a SendFailure is pushed into server->send_report instead.
+ *
+ * The send failure report is considered valid ONLY if this function returns without
+ * a TCPError.
+ *
+ * Clients for which enabling EPOLLOUT fails are reported with SEND_FAILURE_TYPE_EPOLLOUT_FAILED
+ * and dropped silently, since their connection is considered unusable.
+ *
+ * This function does NOT deduplicate fds. The caller must provide unique file descriptors.
+ * Passing duplicate descriptors violates the function contract and may cause incorrect
+ * output accounting or queue corruption.
+ *
+ * Preconditions:
+ *  - server points to a successfully initialized TCPServer whose internal invariants hold.
+ *
+ *  - If n_fds > 0, fds points to an array containing at least n_fds readable int objects.
+ *
+ *  - The first n_fds elements of fds are unique.
+ *
+ *  _ For every registered client:
+ *
+ *      client->output.bytes_pending <= server->config.max_pending_bytes_per_client
+ *
+ *  - The client's output queue invariants hold; in particular:
+ *
+ *      bytes_pending == 0 => ref_head == NO_REF && ref_tail == NO_REF
+ *
+ *      bytes_pending > 0 => ref_head != NO_REF && ref_tail != NO_REF
+ *
+ *  - No other execution context may modify server, the client registry, client output queues,
+ *    ref pool, stream pool or block arena while this function is executing.
+ *
+ * Notes:
+ *  - fds may contain descriptors that are not in the client registry.
+ *    These are normal per-client failures, not precondition violations.
+ *
+ *  - fds may be NULL when n_fds == 0.
+ *  - data may be NULL when len == 0.
+ */
 TCPError tcp_server_send_multiple(
         TCPServer *server,
         const int *fds,
