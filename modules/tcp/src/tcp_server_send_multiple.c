@@ -93,7 +93,11 @@ TCPError tcp_server_send_multiple(
             continue;
         }
             
-        SendTargets_push_unchecked(&server->send_targets, cfd);
+        SendTargets_push_target_unchecked(
+            &server->send_targets,
+            cfd,
+            false
+        );
     }
 
     size_t n_targets = server->send_targets.len;
@@ -138,7 +142,7 @@ TCPError tcp_server_send_multiple(
         );
 
     /*
-     * PUBLISH
+     * CONSTRUCT
      */
     size_t head_block;
     size_t tail_block;
@@ -162,27 +166,29 @@ TCPError tcp_server_send_multiple(
     stream->head_block = head_block;
     stream->tail_block = tail_block;
     stream->len = len;
-    stream->ref_count = n_targets;
     stream->next_free = NO_STREAM;
 
-    int *pcfd;
+    /*
+     * PUBLISH
+     */
     size_t ref_i;
     OutputRef *ref;
     OutputRef *tail_ref;
-    size_t old_bytes_pending;
     int sys_err;
-    for (size_t i = 0; i < server->send_targets.len; i++) {
-        pcfd = SendTargets_get_unchecked(
+    SendTarget *target;
+    for (size_t i = 0; i < n_targets; i++) {
+        target = SendTargets_get_unchecked(
             &server->send_targets,
             i
         );
-        cfd = *pcfd;
+        cfd = target->cfd;
         client_data = client_registry_find(
             &server->reg,
             cfd
         );
         assert(client_data != NULL);
 
+        target->was_empty = client_data->output.bytes_pending == 0;
         ref_i = ref_pool_alloc_unchecked(&server->ref_pool);
         ref = ref_pool_get_unchecked(&server->ref_pool, ref_i);
 
@@ -191,8 +197,7 @@ TCPError tcp_server_send_multiple(
         ref->bytes_offset = 0;
         ref->next = NO_REF;
     
-        old_bytes_pending = client_data->output.bytes_pending;
-        if (old_bytes_pending == 0) {
+        if (target->was_empty) {
             assert(client_data->output.ref_head == NO_REF);
             assert(client_data->output.ref_tail == NO_REF);
 
@@ -200,6 +205,7 @@ TCPError tcp_server_send_multiple(
             client_data->output.ref_tail = ref_i;
         } else {
             assert(client_data->output.ref_tail != NO_REF);
+            assert(client_data->output.ref_head != NO_REF);
 
             tail_ref = ref_pool_get_unchecked(
                 &server->ref_pool,
@@ -211,20 +217,28 @@ TCPError tcp_server_send_multiple(
         }
 
         client_data->output.bytes_pending += len;
+        stream->ref_count++;
+    }
 
-        /*
-         * ENABLE EPOLLOUT
-         */
-        if (old_bytes_pending == 0) {
-            sys_err = enable_epollout(server, cfd);
+    /*
+     * ARM
+     */
+    for (size_t i = 0; i < n_targets; i++) {
+        target = SendTargets_get_unchecked(
+            &server->send_targets,
+            i
+        );
+    
+        if (target->was_empty) {
+            sys_err = enable_epollout(server, target->cfd);
             if (sys_err != 0) {
                 SendFailureReport_push_failure_unchecked(
                     &server->send_report,
                     SEND_FAILURE_TYPE_EPOLLOUT_FAILED,
-                    cfd,
+                    target->cfd,
                     sys_err
                 );
-                drop_client_silent(server, cfd);
+                drop_client_silent(server, target->cfd);
             }
         }
     }

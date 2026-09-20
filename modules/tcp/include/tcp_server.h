@@ -1,3 +1,7 @@
+/*
+ * TODO: write docs for send_multi; include unique FDs in contract, define precondition,
+ * explain results, possible errors and when client is dropped
+ */
 #ifndef TCP_SERVER_H
 #define TCP_SERVER_H
 
@@ -8,12 +12,9 @@
 #include "ref_pool.h"
 #include "client_registry.h"
 #include "tcp_events.h"
+#include "send_targets.h"
+#include "send_failure_report.h"
 #include "tcp_errors.h"
-
-typedef enum {
-    TCP_PEND_OVFLW_POL_NO_WRITE,
-    TCP_PEND_OVFLW_POL_DROP_CONN
-} TCPPendingOverflowPol;
 
 typedef struct {
     size_t max_pending_bytes_per_client;
@@ -34,7 +35,6 @@ typedef struct {
     size_t err_desc_capacity;
     size_t err_desc_max_capacity;
     size_t max_send_bytes_per_client;
-    TCPPendingOverflowPol overflow_policy;
 } TCPServerConfig;
 
 typedef struct {
@@ -45,6 +45,8 @@ typedef struct {
     ClientRegistry reg;
     TCPEvents events;
     char *err_desc;
+    int ep_fd;
+    int server_fd;
 } TCPServer;
 
 TCPError tcp_server_init(
