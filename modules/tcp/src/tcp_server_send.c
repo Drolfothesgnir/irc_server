@@ -5,12 +5,15 @@
 #include "tcp_server_internals.h"
 #include "tcp_errors_internals.h"
 #include "client_registry.h"
+#include "ref_pool.h"
+#include "stream_pool.h"
+#include "block_arena.h"
 
 TCPError tcp_server_send(
-    TCPServer *server,
-    int cfd,
-    const unsigned char *data,
-    size_t len)
+        TCPServer *server,
+        int cfd,
+        const unsigned char *data,
+        size_t len)
 {
     if (server == NULL)
         return tcp_error_null_server(TCP_OP_SEND);
@@ -30,81 +33,122 @@ TCPError tcp_server_send(
      */
     if (len > &server->config.max_message_size)
         return tcp_error_message_too_long(TCP_OP_SEND);
-    /*
-     * Resolve the fd once.
-     *
-     * Contract:
-     *   CLIENT_REGISTRY_OK        -> client is valid and non-NULL
-     *   CLIENT_REGISTRY_NOT_FOUND -> cfd is not an active client
-     *   anything else             -> actual registry failure
-     */
-    ClientData *client = NULL;
 
-    ClientRegistryResult cr =
-        client_registry_get(
-            &server->reg,
-            cfd,
-            &client
-        );
-
-    if (cr == CLIENT_REGISTRY_NOT_FOUND)
+    ClientData *client_data = client_registry_find(&server->reg, cfd);
+    if (client_data == NULL)
         return tcp_error_client_not_found(TCP_OP_SEND);
-
-    if (cr != CLIENT_REGISTRY_OK)
-        return tcp_error_client_registry_err(
-            cr,
-            TCP_OP_SEND
-        );
-
-    /*
-     * Registry guarantees this on CLIENT_REGISTRY_OK.
-     * Could later be an assert() in debug builds.
-     */
-    if (client == NULL)
-        return tcp_error_internal(
-            server,
-            TCP_OP_SEND,
-            "client_registry_get() returned OK with NULL client"
-        );
 
     /*  
      * preventing client's output overflow.
      * notice how there is a substraction instead of addition because it prevents size_t overflow
      */
     size_t byte_limit = server->config.max_pending_bytes_per_client; 
-    if (len > byte_limit - &client->output.bytes_pending)
+    if (len > byte_limit - &client_data->output.bytes_pending)
         return tcp_error_client_output_overflow(TCP_OP_SEND);
-        
+
     /*
      * We only need to modify epoll interest when the queue
      * transitions from empty -> non-empty.
      */
     bool was_empty =
-        client->output.bytes_pending == 0;
+        client_data->output.bytes_pending == 0;
 
     /*
-     * enqueue_data() is atomic:
-     *
-     * success:
-     *     the entire stream belongs to TCP
-     *
-     * failure:
-     *     client's logical output remains unchanged
+     * PREPARE
      */
-    TCPError err =
-        enqueue_data(
-            server,
-            client,
-            data,
-            len
-        );
+    RefPoolResult rp_res = ref_pool_ensure_available(
+            &server->ref_pool,
+            1
+            );
+    if (rp_res != REF_POOL_OK)
+        return tcp_err_ref_pool_err(
+                server,
+                TCP_OP_SEND,
+                rp_res
+                );
 
-    if (tcp_is_error(err))
-        return err;
+    StreamPoolResult sp_res = stream_pool_ensure_available(
+            &server->stream_pool,
+            1
+            );
+    if (sp_res != STREAM_POOL_OK)
+        return tcp_err_stream_pool(
+                server,
+                TCP_OP_SEND,
+                sp_res
+                );
+
+    BlockArenaResult ba_res = block_arena_ensure_available_bytes(
+            &server->block_arena,
+            len
+            );
+    if (ba_res != BLOCK_ARENA_OK)
+        return tcp_error_block_arena_err(
+                server,
+                TCP_OP_SEND,
+                ba_res
+                );
 
     /*
-     * A previously non-empty output queue should already
-     * have EPOLLOUT enabled.
+     * CONSTRUCT
+     */
+    size_t head_block;
+    size_t tail_block;
+    block_arena_write_unchecked(
+            &server->block_arena,
+            data,
+            len,
+            &head_block,
+            &tail_block
+            );
+
+    size_t stream_i = stream_pool_alloc_unchecked(
+            &server->stream_pool
+            );
+
+    OutputStream *stream = stream_pool_get_unchecked(
+            &server->stream_pool,
+            stream_i
+            );
+
+    stream->head_block = head_block;
+    stream->tail_block = tail_block;
+    stream->len = len;
+    stream->next_free = NO_STREAM;
+
+    size_t ref_i = ref_pool_alloc_unchecked(&server->ref_pool);
+    OutputRef *ref = ref_pool_get_unchecked(&server->ref_pool, ref_i);
+
+    ref->stream_index = stream_i;
+    ref->block_index = head_block;
+    ref->bytes_offset = 0;
+    ref->next = NO_REF;
+
+    if (was_empty) {
+        assert(client_data->output.ref_head == NO_REF);
+        assert(client_data->output.ref_tail == NO_REF);
+
+        client_data->output.ref_head = ref_i;
+        client_data->output.ref_tail = ref_i;
+    } else {
+        assert(client_data->output.ref_tail != NO_REF);
+        assert(client_data->output.ref_head != NO_REF);
+
+        tail_ref = ref_pool_get_unchecked(
+                &server->ref_pool,
+                client_data->output.ref_tail
+                );
+
+        tail_ref->next = ref_i;
+        client_data->output.ref_tail = ref_i;
+    }
+
+    client_data->output.bytes_pending += len;
+    stream->ref_count++;
+
+
+    /*
+     * ARM
      */
     if (!was_empty)
         return tcp_error_no_err();
@@ -112,20 +156,9 @@ TCPError tcp_server_send(
     int sys_err = enable_epollout(server, cfd);
 
     if (sys_err != 0) {
-        /*
-         * The stream has been enqueued, but TCP can no longer
-         * safely rely on epoll to make progress for this client.
-         *
-         * Restore the server to a valid state by dropping the
-         * affected client.
-         *
-         * IMPORTANT:
-         * drop_client_silent() must NOT write server->err_desc,
-         * because err.description may point to that buffer.
-         */
         drop_client_silent(server, cfd);
 
-        return tcp_error_sys_err(server, TCP_OP_SEND, sys_err;
+        return tcp_error_sys_err(server, TCP_OP_SEND, sys_err);
     }
 
     return tcp_error_no_err();
