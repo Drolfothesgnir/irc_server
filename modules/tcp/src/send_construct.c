@@ -11,8 +11,7 @@ void send_construct(
         size_t len,
         size_t *phead_block,
         size_t *ptail_block,
-        size_t *pstream_i,
-        size_t *pref_i)
+        size_t *pstream_i)
 {
     size_t head_block;
     size_t tail_block;

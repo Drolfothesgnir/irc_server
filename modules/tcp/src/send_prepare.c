@@ -9,8 +9,12 @@
 TCPError send_prepare(
     TCPServer *server,
     size_t n_targets,
-    size_t data_len)
+    size_t data_len,
+    TCPOperation op)
 {
+    // i believe i don't need assertions inside this function since
+    // it's for internal use only
+
     RefPoolResult rp_res = ref_pool_ensure_available(
         &server->ref_pool,
         n_targets
@@ -18,7 +22,7 @@ TCPError send_prepare(
     if (rp_res != REF_POOL_OK)
         return tcp_err_ref_pool_err(
             server,
-            TCP_OP_SEND_MULTIPLE,
+            op,
             rp_res
         );
 
@@ -29,7 +33,7 @@ TCPError send_prepare(
     if (sp_res != STREAM_POOL_OK)
         return tcp_err_stream_pool(
             server,
-            TCP_OP_SEND_MULTIPLE,
+            op,
             sp_res
         );
 
@@ -40,7 +44,7 @@ TCPError send_prepare(
     if (ba_res != BLOCK_ARENA_OK)
         return tcp_error_block_arena_err(
             server,
-            TCP_OP_SEND_MULTIPLE,
+            op,
             ba_res
         );
 

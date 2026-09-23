@@ -46,45 +46,48 @@ TCPError tcp_server_send(
     if (len > byte_limit - &client_data->output.bytes_pending)
         return tcp_error_client_output_overflow(TCP_OP_SEND);
 
-
     /*
      * PREPARE
      */
-    TCPError err = send_prepare(server, 1, len);
+    TCPError err = send_prepare(
+        server,
+        1,
+        len,
+        TCP_OP_SEND
+    );
     if (tcp_error_is(err))
         return err;
 
     /*
      * CONSTRUCT
      */
-	size_t head_block;
-	size_t tail_block;
-        size_t stream_i;
+    size_t head_block;
+    size_t tail_block;
+    size_t stream_i;
     send_construct(
-        server,
-        data,
-        len,
-        &head_block,
-        &tail_block,
-        &stream_i,
-    );
+            server,
+            data,
+            len,
+            &head_block,
+            &tail_block,
+            &stream_i,
+            );
 
-    /*
-     * We only need to modify epoll interest when the queue
-     * transitions from empty -> non-empty.
-     */
     bool was_empty =
         client_data->output.bytes_pending == 0;
     send_publish(
-        server,
-        client_data,
-        was_empty,
-        stream_i,
-        head_block
-    );
+            server,
+            client_data,
+            was_empty,
+            stream_i,
+            head_block
+            );
 
     /*
      * ARM
+     *
+     * We only need to modify epoll interest when the queue
+     * transitions from empty -> non-empty.
      */
     if (!was_empty)
         return tcp_error_no_err();

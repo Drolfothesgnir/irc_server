@@ -49,11 +49,36 @@ TCPError tcp_server_init(
         TCPServer *server,
         TCPServerConfig config
         );
-
+/*
+ * tcp_server_send puts message data into the output queue of the client with file
+ * descriptor cfd.
+ *
+ * If client is missing or client's output limit would be exceeded, no output is
+ * enqueued and a corresponding TCPError is returned.
+ *
+ * If EPOLLOUT enabling fails the client is dropped, since their connection is
+ * considered unsuable.
+ *
+ * Preconditions:
+ *  - server points to a successfully initialized TCPServer whose internal invariants hold.
+ * 
+ *  _ For every registered client:
+ *
+ *      client->output.bytes_pending <= server->config.max_pending_bytes_per_client
+ *
+ *  - The client's output queue invariants hold; in particular:
+ *
+ *      bytes_pending == 0 => ref_head == NO_REF && ref_tail == NO_REF
+ *
+ *      bytes_pending > 0 => ref_head != NO_REF && ref_tail != NO_REF
+ *
+ *  - No other execution context may modify server, the client registry, client output queues,
+ *    ref pool, stream pool or block arena while this function is executing.
+ */
 TCPError tcp_server_send(
         TCPServer *server,
         int cfd,
-        const unsigned char *stream,
+        const unsigned char *data,
         size_t len
         );
 
@@ -109,6 +134,10 @@ TCPError tcp_server_send_multiple(
         size_t len
         );
 
+/*
+ * tcp_server_send_all does exactly what tcp_server_send_multiple but with internal list of
+ * active users as fds list.
+ */
 TCPError tcp_server_send_all(
         TCPServer *server,
         const unsigned char *data,

@@ -108,7 +108,12 @@ TCPError tcp_server_send_multiple(
     /*
      * PREPARE
      */
-    TCPError err = send_prepare(server, n_targets, len);
+    TCPError err = send_prepare(
+        server,
+        n_targets,
+        len,
+        TCP_OP_SEND_MULTIPLE
+    );
     if (tcp_error_is(err))
         return err;
 
@@ -136,15 +141,9 @@ TCPError tcp_server_send_multiple(
     int sys_err;
     SendTarget *target;
     for (size_t i = 0; i < n_targets; i++) {
-        target = SendTargets_get_unchecked(
-                &server->send_targets,
-                i
-                );
+        target = SendTargets_get_unchecked(&server->send_targets, i);
         cfd = target->cfd;
-        client_data = client_registry_find(
-                &server->reg,
-                cfd
-                );
+        client_data = client_registry_find(&server->reg, cfd);
         assert(client_data != NULL);
 
         target->was_empty = client_data->output.bytes_pending == 0;
@@ -161,10 +160,7 @@ TCPError tcp_server_send_multiple(
      * ARM
      */
     for (size_t i = 0; i < n_targets; i++) {
-        target = SendTargets_get_unchecked(
-                &server->send_targets,
-                i
-                );
+        target = SendTargets_get_unchecked(&server->send_targets, i);
 
         if (target->was_empty) {
             sys_err = enable_epollout(server, target->cfd);
