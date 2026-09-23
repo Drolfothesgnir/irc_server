@@ -12,9 +12,9 @@
 #include "block_arena.h"
 
 TCPError tcp_server_send_all(
-	TCPServer *server,
-	const unsigned char *data,
-	size_t len)
+        TCPServer *server,
+        const unsigned char *data,
+        size_t len)
 {
     if (server == NULL)
         return tcp_error_null_server(TCP_OP_SEND_ALL);
@@ -22,7 +22,7 @@ TCPError tcp_server_send_all(
     SendFailureReport_clear(&server->send_report);
     SendTargets_clear(&server->send_targets);
 
-    size_t n_fds = server->client_registry.active_client_list.len;
+    size_t n_fds = server->reg.active_client_list.len;
 
     /*
      * Sending zero bytes is a valid no-op.
@@ -38,26 +38,26 @@ TCPError tcp_server_send_all(
         return tcp_error_message_too_long(TCP_OP_SEND_ALL);
 
     ListResult list_res = SendTargets_ensure_available(
-        &server->send_targets,
-        n_fds
-    );
+            &server->send_targets,
+            n_fds
+            );
     if (list_res != LIST_OK)
         return tcp_error_send_targets_err(
-            server,
-            TCP_OP_SEND_ALL,
-            list_res
-        );
+                server,
+                TCP_OP_SEND_ALL,
+                list_res
+                );
 
     list_res = SendFailureReport_ensure_available(
-        &server->send_report,
-        n_fds
-    );
+            &server->send_report,
+            n_fds
+            );
     if (list_res != LIST_OK)
         return tcp_error_send_failure_report(
-            server,
-            TCP_OP_SEND_ALL,
-            list_res
-        );
+                server,
+                TCP_OP_SEND_ALL,
+                list_res
+                );
 
     /*
      * FILTERING
@@ -70,21 +70,25 @@ TCPError tcp_server_send_all(
         assert(client_data != NULL);
         assert(client_data->output.bytes_pending <= server->config.max_pending_bytes_per_client);
 
+        // WRONG!
+        // where to get CFD???
+        cfd = *(fds + i);
+
         if (len > server->config.max_pending_bytes_per_client - client_data->output.bytes_pending) {
             SendFailureReport_push_failure_unchecked(
-                &server->send_report,
-                SEND_FAILURE_TYPE_CLIENT_OUTPUT_OVERFLOW,
-                cfd,
-                0
-            );
+                    &server->send_report,
+                    SEND_FAILURE_TYPE_CLIENT_OUTPUT_OVERFLOW,
+                    cfd,
+                    0
+                    );
             continue;
         }
-            
+
         SendTargets_push_target_unchecked(
-            &server->send_targets,
-            cfd,
-            false
-        );
+                &server->send_targets,
+                cfd,
+                false
+                );
     }
 
     size_t n_targets = server->send_targets.len;
@@ -96,28 +100,18 @@ TCPError tcp_server_send_all(
      * PREPARE
      */
     TCPError err = send_prepare(
-        server,
-        n_targets,
-        len,
-        TCP_OP_SEND_ALL
-    );
+            server,
+            n_targets,
+            len,
+            TCP_OP_SEND_ALL
+            );
     if (tcp_error_is(err))
         return err;
 
     /*
      * CONSTRUCT
      */
-    size_t head_block;
-    size_t tail_block;
-    size_t stream_i;
-    send_construct(
-        server,
-        data,
-        len,
-        &head_block,
-        &tail_block,
-        &stream_i
-    );
+    size_t stream_i = send_construct(server, data, len);
 
     /*
      * PUBLISH
@@ -133,14 +127,7 @@ TCPError tcp_server_send_all(
         client_data = client_registry_find(&server->reg, cfd);
         assert(client_data != NULL);
 
-        target->was_empty = client_data->output.bytes_pending == 0;
-        send_publish(
-            server,
-            client_data,
-            target->was_empty,
-            stream_i,
-            head_block
-        );
+        target->was_empty = send_publish(server, client_data, stream_i);
     }
 
     /*
@@ -148,16 +135,16 @@ TCPError tcp_server_send_all(
      */
     for (size_t i = 0; i < n_targets; i++) {
         target = SendTargets_get_unchecked(&server->send_targets, i);
-    
+
         if (target->was_empty) {
             sys_err = enable_epollout(server, target->cfd);
             if (sys_err != 0) {
                 SendFailureReport_push_failure_unchecked(
-                    &server->send_report,
-                    SEND_FAILURE_TYPE_EPOLLOUT_FAILED,
-                    target->cfd,
-                    sys_err
-                );
+                        &server->send_report,
+                        SEND_FAILURE_TYPE_EPOLLOUT_FAILED,
+                        target->cfd,
+                        sys_err
+                        );
                 drop_client_silent(server, target->cfd);
             }
         }

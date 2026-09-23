@@ -5,13 +5,11 @@
 #include "stream_pool.h"
 #include "block_arena.h"
 
-void send_construct(
+size_t send_construct(
         TCPServer *server,
         const unsigned char *data,
-        size_t len,
-        size_t *phead_block,
-        size_t *ptail_block,
-        size_t *pstream_i)
+        size_t len
+)
 {
     size_t head_block;
     size_t tail_block;
@@ -35,9 +33,8 @@ void send_construct(
     stream->head_block = head_block;
     stream->tail_block = tail_block;
     stream->len = len;
+    stream->ref_count = 0;
     stream->next_free = NO_STREAM;
 
-    *phead_block = head_block;
-    *ptail_block = tail_block;
-    *pstream_i = stream_i;
+    return stream_i;
 }

@@ -1,5 +1,6 @@
 #include <stddef.h>
 #include <stdbool.h>
+#include <assert.h>
 
 #include "tcp_server.h"
 #include "tcp_server_internals.h"
@@ -31,7 +32,7 @@ TCPError tcp_server_send(
     /*
      * preventing output overflow
      */
-    if (len > &server->config.max_message_size)
+    if (len > server->config.max_message_size)
         return tcp_error_message_too_long(TCP_OP_SEND);
 
     ClientData *client_data = client_registry_find(&server->reg, cfd);
@@ -43,45 +44,32 @@ TCPError tcp_server_send(
      * notice how there is a substraction instead of addition because it prevents size_t overflow
      */
     size_t byte_limit = server->config.max_pending_bytes_per_client; 
-    if (len > byte_limit - &client_data->output.bytes_pending)
+    assert(client_data->output.bytes_pending <= byte_limit);
+
+    if (len > byte_limit - client_data->output.bytes_pending)
         return tcp_error_client_output_overflow(TCP_OP_SEND);
 
     /*
      * PREPARE
      */
     TCPError err = send_prepare(
-        server,
-        1,
-        len,
-        TCP_OP_SEND
-    );
+            server,
+            1,
+            len,
+            TCP_OP_SEND
+            );
     if (tcp_error_is(err))
         return err;
 
     /*
      * CONSTRUCT
      */
-    size_t head_block;
-    size_t tail_block;
-    size_t stream_i;
-    send_construct(
-            server,
-            data,
-            len,
-            &head_block,
-            &tail_block,
-            &stream_i,
-            );
+    size_t stream_i = send_construct(server, data, len);
 
-    bool was_empty =
-        client_data->output.bytes_pending == 0;
-    send_publish(
-            server,
-            client_data,
-            was_empty,
-            stream_i,
-            head_block
-            );
+    /*
+     * PUBLISH
+     */
+    bool was_empty = send_publish(server, client_data, stream_i);
 
     /*
      * ARM

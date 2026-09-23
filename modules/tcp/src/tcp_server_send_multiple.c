@@ -109,28 +109,18 @@ TCPError tcp_server_send_multiple(
      * PREPARE
      */
     TCPError err = send_prepare(
-        server,
-        n_targets,
-        len,
-        TCP_OP_SEND_MULTIPLE
-    );
+            server,
+            n_targets,
+            len,
+            TCP_OP_SEND_MULTIPLE
+            );
     if (tcp_error_is(err))
         return err;
 
     /*
      * CONSTRUCT
      */
-    size_t head_block;
-    size_t tail_block;
-    size_t stream_i;
-    send_construct(
-            server,
-            data,
-            len,
-            &head_block,
-            &tail_block,
-            &stream_i,
-            );
+    size_t stream_i = send_construct(server, data, len);
 
     /*
      * PUBLISH
@@ -146,14 +136,7 @@ TCPError tcp_server_send_multiple(
         client_data = client_registry_find(&server->reg, cfd);
         assert(client_data != NULL);
 
-        target->was_empty = client_data->output.bytes_pending == 0;
-        send_publish(
-            server,
-            client_data,
-            target->was_empty,
-            stream_i,
-            head_block
-        );
+        target->was_empty = send_publish(server, client_data, stream_i);
     }
 
     /*
