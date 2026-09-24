@@ -69,7 +69,7 @@ TCPError tcp_server_send_multiple(
     ClientData *client_data;
     for (size_t i = 0; i < n_fds; i++) {
         cfd = *(fds + i);
-        client_data = client_registry_find(&server->reg, cfd);
+        client_data = client_registry_find(&server->client_registry, cfd);
 
         if (client_data == NULL) {
             SendFailureReport_push_failure_unchecked(
@@ -133,7 +133,7 @@ TCPError tcp_server_send_multiple(
     for (size_t i = 0; i < n_targets; i++) {
         target = SendTargets_get_unchecked(&server->send_targets, i);
         cfd = target->cfd;
-        client_data = client_registry_find(&server->reg, cfd);
+        client_data = client_registry_find(&server->client_registry, cfd);
         assert(client_data != NULL);
 
         target->was_empty = send_publish(server, client_data, stream_i);

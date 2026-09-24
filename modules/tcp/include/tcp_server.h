@@ -14,6 +14,7 @@
 
 typedef struct {
     size_t max_pending_bytes_per_client;
+    size_t max_message_size;
     size_t block_arena_block_size;
     size_t block_arena_capacity;
     size_t block_arena_max_capacity;
@@ -28,9 +29,15 @@ typedef struct {
     size_t events_events_max_capacity;
     size_t events_data_capacity;
     size_t events_data_max_capacity;
+    size_t send_failure_report_capacity;
+    size_t send_failure_report_max_capacity;
+    size_t send_targets_capacity;
+    size_t send_targets_max_capacity;
     size_t err_desc_capacity;
     size_t err_desc_max_capacity;
     size_t max_send_bytes_per_client;
+    size_t max_message_size;
+    size_t max_client_output_size;
 } TCPServerConfig;
 
 typedef struct {
@@ -38,8 +45,10 @@ typedef struct {
     BlockArena block_arena;
     StreamPool stream_pool;
     RefPool ref_pool;
-    ClientRegistry reg;
+    ClientRegistry client_registry;
     TCPEvents events;
+    SendFailureReport send_report;
+    SendTargets send_targets;
     char *err_desc;
     int ep_fd;
     int server_fd;
@@ -60,6 +69,10 @@ TCPError tcp_server_init(
  * considered unsuable.
  *
  * Preconditions:
+ *  - If len > 0, data points to at least len readable bytes.
+ *
+ *  - data may be NULL when len == 0.
+ *
  *  - server points to a successfully initialized TCPServer whose internal invariants hold.
  * 
  *  _ For every registered client:
@@ -106,6 +119,8 @@ TCPError tcp_server_send(
  *
  *  - The first n_fds elements of fds are unique.
  *
+ *  - If len > 0, data points to at least len readable bytes.
+ *
  *  _ For every registered client:
  *
  *      client->output.bytes_pending <= server->config.max_pending_bytes_per_client
@@ -135,8 +150,37 @@ TCPError tcp_server_send_multiple(
         );
 
 /*
- * tcp_server_send_all does exactly what tcp_server_send_multiple but with internal list of
- * active users as fds list.
+ * tcp_server_send_all puts message data into the output queues of the all active clients.
+ *
+ * It uses current active-client set and therefore can't report CLIENT_NOT_FOUND during
+ * normal filtering.
+ *
+ * For clients whose output limit would be exceeded, no output is
+ * enqueued and a SendFailure is pushed into server->send_report instead.
+ *
+ * The send failure report is considered valid ONLY if this function returns without
+ * a TCPError.
+ *
+ * Clients for which enabling EPOLLOUT fails are reported with SEND_FAILURE_TYPE_EPOLLOUT_FAILED
+ * and dropped silently, since their connection is considered unusable.
+ *
+ * Preconditions:
+ *  - server points to a successfully initialized TCPServer whose internal invariants hold.
+ *
+ *  - If len > 0, data points to at least len readable bytes.
+ *
+ *  - For every client:
+ *
+ *      client->output.bytes_pending <= server->config.max_pending_bytes_per_client
+ *
+ *  - The client's output queue invariants hold; in particular:
+ *
+ *      bytes_pending == 0 => ref_head == NO_REF && ref_tail == NO_REF
+ *
+ *      bytes_pending > 0 => ref_head != NO_REF && ref_tail != NO_REF
+ *
+ *  - No other execution context may modify server, the client registry, client output queues,
+ *    ref pool, stream pool or block arena while this function is executing.
  */
 TCPError tcp_server_send_all(
         TCPServer *server,
@@ -154,7 +198,7 @@ TCPError tcp_server_wait_for_events(
         );
 
 void tcp_server_shutdown(
-        TCPError *server
+        TCPServer *server
         );
 
 #endif

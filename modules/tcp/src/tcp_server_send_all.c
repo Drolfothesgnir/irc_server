@@ -22,7 +22,7 @@ TCPError tcp_server_send_all(
     SendFailureReport_clear(&server->send_report);
     SendTargets_clear(&server->send_targets);
 
-    size_t n_fds = server->reg.active_client_list.len;
+    size_t n_fds = server->client_registry.active_client_list.len;
 
     /*
      * Sending zero bytes is a valid no-op.
@@ -65,14 +65,14 @@ TCPError tcp_server_send_all(
     int cfd;
     ClientData *client_data;
     for (size_t i = 0; i < n_fds; i++) {
-        client_data = client_registry_get_active(&server->reg, i);
+        client_data = client_registry_get_active(&server->client_registry, i);
 
         assert(client_data != NULL);
         assert(client_data->output.bytes_pending <= server->config.max_pending_bytes_per_client);
 
-        // WRONG!
-        // where to get CFD???
-        cfd = *(fds + i);
+        // or should i add cfd field to the ClientData?
+        // or maybe let client_registry_get_active also recieve *pcfd?
+        cfd = client_registry_get_active_cfd(&server->client_registry, i);
 
         if (len > server->config.max_pending_bytes_per_client - client_data->output.bytes_pending) {
             SendFailureReport_push_failure_unchecked(
@@ -124,7 +124,7 @@ TCPError tcp_server_send_all(
     for (size_t i = 0; i < n_targets; i++) {
         target = SendTargets_get_unchecked(&server->send_targets, i);
         cfd = target->cfd;
-        client_data = client_registry_find(&server->reg, cfd);
+        client_data = client_registry_find(&server->client_registry, cfd);
         assert(client_data != NULL);
 
         target->was_empty = send_publish(server, client_data, stream_i);

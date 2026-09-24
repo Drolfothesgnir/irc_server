@@ -35,7 +35,7 @@ TCPError tcp_server_send(
     if (len > server->config.max_message_size)
         return tcp_error_message_too_long(TCP_OP_SEND);
 
-    ClientData *client_data = client_registry_find(&server->reg, cfd);
+    ClientData *client_data = client_registry_find(&server->client_registry, cfd);
     if (client_data == NULL)
         return tcp_error_client_not_found(TCP_OP_SEND);
 
