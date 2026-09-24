@@ -3,10 +3,13 @@
 
 #include <stddef.h>
 #include <stdbool.h>
+#include <sys/epoll.h>
 
 #include "tcp_server.h"
 #include "tcp_errors.h"
 #include "client_registry.h"
+
+#define CLIENT_EPOLL_BASE (EPOLLIN | EPOLLRDHUP | EPOLLET)
 
 /*
  * send_prepare ensures there are enough space inside
@@ -46,11 +49,29 @@ bool send_publish(
         size_t stream_i
         );
 
+/*
+ * enable_epollout registers EPOLLOUT event on file descriptor cfd
+ * and returns value of errno if the modofication fails.
+ */
 int enable_epollout(
         TCPServer *server,
         int cfd
         );
 
+/*
+ * disable_epoll removes EPOLLOUT event from the file descriptor cfd
+ * and returns value of errno if the modification fails.
+ */
+int disable_epoll(
+        TCPServer *server,
+        int cfd
+        );
+
+/*
+ * drop_client_silent removes client data and output refs and closes it's connection.
+ *
+ * It also removes streams and data for which the client was the only consumer.
+ */
 void drop_client_silent(
         TCPServer *server,
         int cfd
