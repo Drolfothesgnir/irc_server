@@ -77,4 +77,10 @@ void drop_client_silent(
         int cfd
         );
 
+void consume_output(
+    TCPServer *server,
+    int cfd,
+    size_t n_bytes
+);
+
 #endif

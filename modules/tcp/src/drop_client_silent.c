@@ -24,49 +24,7 @@ void drop_client_silent(TCPServer *server, int cfd)
     if (client_data == NULL)
         return;
 
-    /*
-     * FREEING REFS
-     */
-    if (client_data->output.bytes_pending == 0) {
-        assert(client_data->output.ref_head == NO_REF);
-        assert(client_data->output.ref_tail == NO_REF);
-    } else {
-        assert(client_data->output.ref_head != NO_REF);
-        assert(client_data->output.ref_tail != NO_REF);
-        
-        size_t ref_i = client_data->output.ref_head;
-        size_t ref_next;
-        OutputStream *stream;
-        OutputRef *ref;
-        while (ref_i != NO_REF) {
-            /*
-             * FREEING STREAMS
-             */
-            ref = ref_pool_get_unchecked(&server->ref_pool, ref_i);
-
-            ref_next = ref->next;
-
-            stream = stream_pool_get_unchecked(&server->stream_pool, ref->stream_index);
-
-            assert(stream->head_block != NO_BLOCK);
-            assert(stream->tail_block != NO_BLOCK);
-            assert(stream->ref_count > 0);
-
-            stream->ref_count--;
-
-            if (stream->ref_count == 0) {
-                /*
-                 * FREEING DATA BLOCKS
-                 */
-                block_arena_free_unchecked(&server->block_arena, stream->head_block);
-
-                stream_pool_free_unchecked(&server->stream_pool, ref->stream_index);
-            }
-
-            ref_pool_free_unchecked(&server->ref_pool, ref_i);
-            ref_i = ref_next;
-        }
-    }
+    drop_output(server, client_data);
 
     /*
      * REMOVING CLIENT DATA

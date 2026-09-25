@@ -29,6 +29,7 @@ bool send_publish(
     ref->stream_index = stream_i;
     ref->block_index = stream->head_block;
     ref->bytes_offset = 0;
+    ref->bytes_remaining = stream->len;
     ref->next = NO_REF;
 
     if (was_empty) {
