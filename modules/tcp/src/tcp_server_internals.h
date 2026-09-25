@@ -62,7 +62,7 @@ int enable_epollout(
  * disable_epoll removes EPOLLOUT event from the file descriptor cfd
  * and returns value of errno if the modification fails.
  */
-int disable_epoll(
+int disable_epollout(
         TCPServer *server,
         int cfd
         );

@@ -22,7 +22,7 @@ TCPError tcp_server_send_all(
     SendFailureReport_clear(&server->send_report);
     SendTargets_clear(&server->send_targets);
 
-    size_t n_fds = server->client_registry.active_client_list.len;
+    size_t n_fds = client_registry_active_count(&server->client_registry);
 
     /*
      * Sending zero bytes is a valid no-op.
@@ -64,15 +64,14 @@ TCPError tcp_server_send_all(
      */
     int cfd;
     ClientData *client_data;
+    ActiveClient active_client;
     for (size_t i = 0; i < n_fds; i++) {
-        client_data = client_registry_get_active(&server->client_registry, i);
+        active_client = client_registry_get_active(&server->client_registry, i);
+        client_data = active_client.client_data;
+        cfd = active_client.cfd;
 
         assert(client_data != NULL);
         assert(client_data->output.bytes_pending <= server->config.max_pending_bytes_per_client);
-
-        // or should i add cfd field to the ClientData?
-        // or maybe let client_registry_get_active also recieve *pcfd?
-        cfd = client_registry_get_active_cfd(&server->client_registry, i);
 
         if (len > server->config.max_pending_bytes_per_client - client_data->output.bytes_pending) {
             SendFailureReport_push_failure_unchecked(

@@ -43,14 +43,14 @@ void drop_client_silent(TCPServer *server, int cfd)
              * FREEING STREAMS
              */
             ref = ref_pool_get_unchecked(&server->ref_pool, ref_i);
-            assert(ref != NULL);
 
             ref_next = ref->next;
 
             stream = stream_pool_get_unchecked(&server->stream_pool, ref->stream_index);
-            assert(stream != NULL);
+
             assert(stream->head_block != NO_BLOCK);
             assert(stream->tail_block != NO_BLOCK);
+            assert(stream->ref_count > 0);
 
             stream->ref_count--;
 
@@ -69,12 +69,12 @@ void drop_client_silent(TCPServer *server, int cfd)
     }
 
     /*
-     * CLOSING FILE DESCRIPTOR
-     */
-    close(cfd);
-
-    /*
      * REMOVING CLIENT DATA
      */
     client_registry_remove_unchecked(&server->client_registry, cfd);
+
+    /*
+     * CLOSING FILE DESCRIPTOR
+     */
+    close(cfd);
 }

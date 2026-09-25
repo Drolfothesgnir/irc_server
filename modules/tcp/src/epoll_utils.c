@@ -13,13 +13,13 @@ int enable_epollout(
     struct epoll_event event = {0};
 
     event.events = CLIENT_EPOLL_BASE | EPOLLOUT;
-    event.fd = cfd;
+    event.data.fd = cfd;
 
     if(epoll_ctl(
                 server->ep_fd,
                 EPOLL_CTL_MOD,
                 cfd,
-                &events
+                &event
                 ) == -1)
     {
         return errno;
@@ -38,13 +38,13 @@ int disable_epollout(
     struct epoll_event event = {0};
 
     event.events = CLIENT_EPOLL_BASE;
-    event.fd = cfd;
+    event.data.fd = cfd;
 
     if(epoll_ctl(
                 server->ep_fd,
                 EPOLL_CTL_MOD,
                 cfd,
-                &events
+                &event
                 ) == -1)
     {
         return errno;
