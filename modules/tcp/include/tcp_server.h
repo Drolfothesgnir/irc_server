@@ -193,7 +193,7 @@ TCPError tcp_server_disconnect(
         int cfd
         );
 
-TCPError tcp_server_wait_for_events(
+TCPError tcp_server_step(
         TCPServer *server
         );
 

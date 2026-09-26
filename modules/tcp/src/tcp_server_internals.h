@@ -77,6 +77,32 @@ void drop_client_silent(
         int cfd
         );
 
+/*
+ * drop_output_ref_unchecked frees OutputRef at index ref_i.
+ *
+ * If the ref was the only one referencing a stream, then the stream
+ * will be freed too.
+ */
+void drop_output_ref_unchecked(
+    TCPServer *server,
+    size_t ref_i
+);
+
+/*
+ * drop_output frees all OutputRefs of the client and corresponding OtputStreams
+ * if neccessary.
+ */
+void drop_output(
+    TCPServer *server,
+    ClientData *client_data
+);
+
+/*
+ * consume_output moves client's output cursor by n_bytes changing next read-from position
+ * that way.
+ *
+ * OutputRefs whose output was used completely will be dropped.
+ */
 void consume_output(
     TCPServer *server,
     int cfd,
