@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <sys/epoll.h>
 #include <errno.h>
+#include <limits.h>
 
 #include "tcp_server_internals.h"
 #include "tcp_error_internals.h"
@@ -16,6 +17,32 @@ TCPError tcp_server_step(TCPServer *server)
 
     tcp_events_clear(&server->events);
 
+    assert(server->config.max_epoll_events > 0);
+    assert(server->config.max_epoll_events <= INT_MAX);
+    /*
+     * Correct order - allocations and preparations first and then execution.
+     */
+    size_t additional = server->config.max_epoll_events;
+
+    /*
+     * In theory, number of stale jobs + number of active jobs can overflow max
+     * queue capacity, but I expect number of stale jobs to be small.
+     * If it will be a problem, I'll need to develop some other way.
+     */
+    ListResult io_res = io_queue_ensure_available(
+        &server->read_queue,
+        additional
+    );
+    if (io_res != LIST_OK)
+        return tcp_error_read_queue_err(server, io_res);
+
+    io_res = io_queue_ensure_available(
+        &server->write_queue,
+        additional
+    );
+    if (io_res != LIST_OK)
+        return tcp_error_write_queue_err(server, io_res);
+
     bool have_work = 
         !ready_queue_is_empty(&server->read_queue) ||
         !ready_queue_is_empty(&server->write_queue);
@@ -26,7 +53,7 @@ TCPError tcp_server_step(TCPServer *server)
     while (1) {
         n_events = epoll_wait(
                 server->ep_fd,
-                &server->epoll_events,
+                server->epoll_events,
                 server->config.max_epoll_events,
                 timeout
                 );
@@ -47,7 +74,7 @@ TCPError tcp_server_step(TCPServer *server)
         if (fd == server->server_fd) {
             TCPErr err = accept_pending_connections(server);
             if (tcp_err_is(err))
-                return;
+                return err;
 
             continue;
         }
@@ -65,8 +92,16 @@ TCPError tcp_server_step(TCPServer *server)
             continue; 
         }
 
-        if (mask & (EPOLLIN | EPOLLRDHUP | EPOLLHUP))
-            // TODO: io queue capacity should be checked somewhere
+        /*
+         * EPOLL hang up means there still can be something to read
+         * but not to write.
+         */
+        if (mask & EPOLLHUP) {
+            schedule_read(server, client, fd);
+            continue;
+        }
+            
+        if (mask & (EPOLLIN | EPOLLRDHUP)
             schedule_read(server, client, fd);
 
         if (mask & EPOLLOUT)
@@ -122,12 +157,13 @@ TCPError tcp_server_step(TCPServer *server)
         client->job_status.write_queued = false;
 
         switch (flush_client(server, job.cfd)) {
-            case FLUSH_OUTPUT_EMPTY:
+            case FLUSH_OUTPUT_EMPTY: {
                 int err = disable_epollout(server, job.cfd);
                 if (err != 0)
                     disconnect_client_err(server, client, job.cfd);
         
                 continue;
+            }
 
             case FLUSH_WOULD_BLOCK:
                 continue;
