@@ -43,6 +43,14 @@ TCPError tcp_server_step(TCPServer *server)
     if (io_res != LIST_OK)
         return tcp_error_write_queue_err(server, io_res);
 
+    /*
+     * NOTE: this is very important!
+     * so main problem is that when server deliberately stops processing
+     * of EPOLLIN/EPOLLOUT before EAGAIN, epoll_wait without timer (-1)
+     * will sleep untils something totally new happens, that is program
+     * execution starts to entirely depend on whether someone will
+     * interact with the server even thoigh the job queues might be full of work
+     */
     bool have_work = 
         !ready_queue_is_empty(&server->read_queue) ||
         !ready_queue_is_empty(&server->write_queue);

@@ -188,11 +188,42 @@ TCPError tcp_server_send_all(
         size_t len
         );
 
-TCPError tcp_server_disconnect(
+void tcp_server_disconnect(
         TCPServer *server,
         int cfd
         );
 
+/*
+ * tcp_server_step performs one-time check for pending clients, available reads
+ * and writes using epoll.
+ * 
+ * In case of new client connection, available read from a client or client disconnect
+ * due to an epoll error, there will be corresponding TCPEvent added to the server.events list.
+ *
+ * Every call of tcp_server_step clears current TCPEvent list.
+ *
+ * In case of TCPError returned, server's event list - server->events - still can contain
+ * valid but probably incomplete set of events.
+ *
+ * Important: Events list contain only valid events and none of them are affected in case
+ * error is returned.
+ *
+ * In case server's IO job queues run out of space or fail to allocate space,
+ * corresponding TCPError will be returned.
+ *
+ * In case of a fatal epoll error during accepting pending connections, corresponding
+ * TCPError will be returned.
+ *
+ * Preconditions:
+ *  - server points to a successfully initialized TCPServer whose internal invariants hold.
+ *
+ *  - server->config.max_epoll_events is greater than 0.
+ *
+ *  - server->config.max_epoll_events is less than or equal to INT_MAX.
+ *
+ *  - No other execution context may modify server, the client registry, client output queues,
+ *    ref pool, stream pool or block arena while this function is executing.
+ */
 TCPError tcp_server_step(
         TCPServer *server
         );
