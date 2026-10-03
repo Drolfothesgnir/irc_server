@@ -8,10 +8,6 @@
 #include "block_arena.h"
 #include "tcp_server_internals.h"
 
-/*
- * NOTE: parts of this function will likely be extracted into helpers, since
- * other functions, like consume() for example, might perform similar actions.
- */
 void drop_client_silent(TCPServer *server, int cfd)
 {
     assert(server != NULL);

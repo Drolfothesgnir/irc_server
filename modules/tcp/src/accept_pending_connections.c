@@ -11,7 +11,7 @@
 #include "client_registry.h"
 #include "tcp_events.h"
 
-TCPErr accept_pending_connections(TCPServer *server)
+TCPError accept_pending_connections(TCPServer *server)
 {
     assert(server != NULL);
 
@@ -23,6 +23,7 @@ TCPErr accept_pending_connections(TCPServer *server)
     struct epoll_event event = {0};
     int sys_err;
     bool drop_pending = false;
+    bool reserve_fd_closed = false;
     TCPError err = tcp_error_no_err();
 
     while (1) {
@@ -48,20 +49,33 @@ TCPErr accept_pending_connections(TCPServer *server)
 
                 /*
                  * When kernel can't open any more file descriptors
-                 * return error
+                 * close all pending and return error
                  */
                 case EMFILE:
-                case ENFILE:
+                case ENFILE: {
+                    /*
+                     * A scenario where system cannot open another file
+                     * descriptor even though the server freed its reserved one.
+                     */
+                    if (reserve_fd_closed) {
+                        return tcp_error_sys_err(server, errno);
+                    } else {
+                        int epoll_err = errno;
+                        close(server->reserve_fd);
+                        drop_pending = true;
+                        reserve_fd_closed = true;
+                        err = tcp_error_sys_err(server, epoll_err);
+                        continue;
+                    }
+                }
+
+                /*
+                 * This mustn't happen in real life
+                 */
                 case EBADF:
                 case ENOTSOCK:
                 case EOPNOTSUPP:
-                default: {
-                    if (drop_pending) {
-                        return err;
-                    } else {
-                        return tcp_error_sys_err(server, errno);
-                    }
-                }
+                default: return tcp_error_sys_err(server, errno);
             }
         }
 
@@ -136,6 +150,12 @@ TCPErr accept_pending_connections(TCPServer *server)
             NULL,
             0
         );
+    }
+
+    if (reserve_fd_closed) {
+        int fs_err = reopen_reserve_fd(server);
+        if (fs_err != 0)
+            return tcp_error_sys_err(server, fs_err);
     }
 
     return tcp_error_no_err();
