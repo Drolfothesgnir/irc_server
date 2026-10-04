@@ -12,22 +12,20 @@ int drop_pending_connections(TCPServer *server)
     assert(server != NULL);
 
     int cfd;
-    struct sockaddr_in caddr;
-    socklen_t clen;
     bool reserve_fd_closed = false;
     
     while (1) {
         clen = sizeof(caddr);
         cfd = accept4(
             server->server_fd,
-            (struct sockaddr *)&caddr,
-            &clen,
+            NULL,
+            NULL,
             SOCK_NONBLOCK | SOCK_CLOEXEC
         );
 
         if (cfd < 0) {
             if (errno == EAGAIN || errno == EWOULDBLOCK)
-                continue;
+                break;
 
             switch (errno) {
                 case EINTR:
@@ -45,6 +43,7 @@ int drop_pending_connections(TCPServer *server)
                         return errno;
                     } else {
                         close(server->reserve_fd);
+                        server->reserve_fd = -1;
                         reserve_fd_closed = true;
                         continue;
                     }

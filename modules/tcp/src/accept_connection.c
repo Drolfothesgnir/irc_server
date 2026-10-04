@@ -55,9 +55,28 @@ AccConnResult accept_connection(TCPServer *server)
                  */
                 case EMFILE:
                 case ENFILE:
+                    return (AccConnResult) {
+                        .status = ACC_CONN_ERR_SYS,
+                            .cr_status = CLIENT_REGISTRY_OK,
+                            .tcpev_status = TCP_EVENTS_OK,
+                            .sys_err = errno
+                    };
+
+                /*
+                 * These errors means internal invariant failure
+                 * which should not happen.
+                 */
                 case EBADF:
                 case ENOTSOCK:
                 case EOPNOTSUPP:
+                    assert(!"accept4(): listening socket invariant violated");
+                    return (AccConnResult) {
+                        .status = ACC_CONN_ERR_INTERNAL,
+                            .cr_status = CLIENT_REGISTRY_OK,
+                            .tcpev_status = TCP_EVENTS_OK,
+                            .sys_err = errno
+                    };
+
                 default:
                     return (AccConnResult) {
                         .status = ACC_CONN_ERR_SYS,
@@ -87,8 +106,8 @@ AccConnResult accept_connection(TCPServer *server)
         return (AccConnResult) {
             .status = ACC_CONN_ERR_CLIENT_REGISTRY,
                 .cr_status = cr_res,
-                .tcpev_status = TCP_EVENTS_OK
-                    .sys_err = 0
+                .tcpev_status = TCP_EVENTS_OK,
+                .sys_err = 0
         };
     }
 
@@ -102,8 +121,8 @@ AccConnResult accept_connection(TCPServer *server)
         return (AccConnResult) {
             .status = ACC_CONN_ERR_TCP_EVENTS,
                 .cr_status = CLIENT_REGISTRY_OK,
-                .tcpev_status = ev_res
-                    .sys_err = 0
+                .tcpev_status = ev_res,
+                .sys_err = 0
         };
     }
 
@@ -125,8 +144,8 @@ AccConnResult accept_connection(TCPServer *server)
         return (AccConnResult) {
             .status = ACC_CONN_ERR_SYS,
                 .cr_status = CLIENT_REGISTRY_OK,
-                .tcpev_status = TCP_EVENTS_OK
-                    .sys_err = epoll_err
+                .tcpev_status = TCP_EVENTS_OK,
+                .sys_err = epoll_err
         };
     }
 
@@ -149,10 +168,10 @@ AccConnResult accept_connection(TCPServer *server)
 
     return (AccConnResult) {
         .status = ACC_CONN_OK,
-        .cr_status = CLIENT_REGISTRY_OK,
-        .tcpev_status = TCP_EVENTS_OK
-        .sys_err = 0 
+            .cr_status = CLIENT_REGISTRY_OK,
+            .tcpev_status = TCP_EVENTS_OK,
+            .sys_err = 0 
     };
-        
+
 }
 

@@ -149,6 +149,7 @@ TCPError tcp_server_step(TCPServer *server)
             case READ_ERROR:
                 disconnect_client_err(server, client, job.cfd);
                 continue;
+            // TODO: how to handle TCPEvents errors?
         }
     }
 

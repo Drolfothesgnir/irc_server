@@ -12,6 +12,50 @@
 #define CLIENT_EPOLL_BASE (EPOLLIN | EPOLLRDHUP | EPOLLET)
 
 /*
+ * AccConnStatus is used internally by accept_pending_connections()
+ * to distinguish between results of the accept operation.
+ */
+typedef struct {
+    /*
+     * ACC_CONN_OK means individual connection was accepted successfully.
+     */
+    ACC_CONN_OK = 0,
+
+    /*
+     * ACC_CONN_NO_CONN means the pending connections queue is drained.
+     */
+    ACC_CONN_NO_CONN,
+
+    ACC_CONN_ERR_SYS,
+    ACC_CONN_ERR_CLIENT_REGISTRY,
+    ACC_CONN_ERR_TCP_EVENTS,
+    ACC_CONN_ERR_SYS,
+    ACC_CONN_ERR_INTERNAL
+} AccConnStatus;
+
+/*
+ * AccConnResult is used internally by accept_pending_connections()
+ * to deliver status of the individual acceptance operation along
+ * with concrete error values.
+ */
+typedef struct {
+    AccConnStatus status;
+    ClientRegistryResult cr_status;
+    TCPEventsResult tcpev_status; 
+    int sys_err;
+} AccConnResult
+
+/*
+ * ReadResult is the outcome of reading received bytes from a client.
+ */
+typedef enum {
+    READ_DRAINED = 0,
+    READ_BUDGET_EXHAUSTED,
+    READ_CLOSED,
+    READ_ERROR
+} ReadResult;
+
+/*
  * send_prepare ensures there are enough space inside
  * ref pool, stream_pool and block arena for n_targets clients
  * data_len bytes of data.
@@ -109,4 +153,42 @@ void consume_output(
     size_t n_bytes
 );
 
+/*
+ * accept_pending_connections attempts to accept all pending connections
+ * in the pending queueon server socket.
+ *
+ * In case of critical error, like system-wide limit of opened file descriptors
+ * reached (ENFILE/EMFILE), or client registry run out of space, all clients
+ * remaining in the queue will be discarded by closing them immediately and
+ * draining the queue. TCPError will be returned in this case.
+ */
+TCPError accept_pending_connections(TCPServer *server);
+
+/*
+ * accept_connection performs acceptance of one individual connection.
+ */
+AccConnResult accept_connection(TCPServer *server);
+
+/*
+ * drop_pending_connections attempts to close every pending connection on the
+ * server socket.
+ *
+ * In case of critical system errors or file descriptor issues, value of errno
+ * will be returned.
+ */
+int drop_pending_connections(TCPServer *server);
+
+/*
+ * reopen_reserve_fd attempts to re-acquire auxilary file descriptor, which can
+ * later be closed to free system resources and prevent system from failing to
+ * close pending connections because of ENFILE/EMFILE.
+ *
+ * In case of critical failure, value of errno will be returned.
+ */
+int reopen_reserve_fd(TCPServer *server);
+ 
+/*
+ * read_client attempts to read bytes from the file descriptor cfd and
+ * write that data into TCPEvents data buffer for this cfd;
+ */
 #endif
