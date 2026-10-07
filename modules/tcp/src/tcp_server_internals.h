@@ -46,13 +46,23 @@ typedef struct {
 } AccConnResult
 
 /*
- * ReadResult is the outcome of reading received bytes from a client.
+ * ReadStatus is the outcome of reading received bytes from a client.
  */
 typedef enum {
     READ_DRAINED = 0,
-    READ_BUDGET_EXHAUSTED,
     READ_CLOSED,
-    READ_ERROR
+    READ_BUDGET_EXHAUSTED,
+    READ_ERR_CLIENT,
+    READ_ERR_SYS
+} ReadStatus;
+
+/*
+ * ReadResult combines the outcome of the read_client operation
+ * and a possible system error (errno).
+ */
+typedef struct {
+    ReadStatus status;
+    int sys_err;
 } ReadResult;
 
 /*
@@ -191,4 +201,9 @@ int reopen_reserve_fd(TCPServer *server);
  * read_client attempts to read bytes from the file descriptor cfd and
  * write that data into TCPEvents data buffer for this cfd;
  */
+ReadResult read_client(
+    TCPServer *server,
+    int cfd
+);
+
 #endif

@@ -111,7 +111,7 @@ AccConnResult accept_connection(TCPServer *server)
         };
     }
 
-    ev_res = tcp_events_ensure_available(
+    ev_res = tcp_events_ensure_slots_available(
             &server->events,
             1
             );

@@ -122,6 +122,24 @@ TCPError tcp_server_step(TCPServer *server)
     IOJob job;
     ClientData *client;
 
+    assert(n_reads <
+        (SIZE_MAX / server->config.max_read_bytes_per_client_per_step));
+
+    /*
+     * In worst case scenario each epoll event corresponds
+     * to a new data sent by client and each client
+     * sent greater or equal than maximum allowed
+     * number of readable bytes.
+     */
+    TCPEventsResult tcpev_res = tcp_events_ensure_available(
+        &server->events,
+        n_reads,
+        n_reads * server->config.max_read_bytes_per_client_per_step
+    );
+    if (tcpev_res != TCP_EVENTS_OK)
+        return tcp_error_tcp_events_err(server, tcpev_res);
+
+    ReadResult read_res;
     for (size_t i = 0; i < n_reads; i++) {
         job = io_queue_pop_front_unchecked(&server->read_queue);
         client = client_registry_find(&server->client_registry, job.cfd);
@@ -134,7 +152,8 @@ TCPError tcp_server_step(TCPServer *server)
 
         client->job_status.read_queued = false;
 
-        switch (read_client(server, job.cfd)) {
+        read_res = read_client(server, job.cfd);
+        switch (read_res.status) {
             case READ_DRAINED:
                 continue;
 
@@ -143,15 +162,29 @@ TCPError tcp_server_step(TCPServer *server)
                 continue;
 
             case READ_CLOSED:
-                disconnect_client(server, client, job.cfd);
                 continue;
 
-            case READ_ERROR:
-                disconnect_client_err(server, client, job.cfd);
+            case READ_ERR_CLIENT:
                 continue;
-            // TODO: how to handle TCPEvents errors?
+
+            case READ_ERR_SYS:
+                return tcp_error_sys_err(server, read_res.sys_err);
         }
     }
+
+    assert(n_writes <
+        (SIZE_MAX / server->config.max_write_bytes_per_client_per_step));
+
+    /*
+     * In worst case scenario each attempt to write to a client
+     * will produce an error which will have its own event.
+     */
+    tcpev_res = tcp_events_ensure_slots_available(
+        &server->events,
+        n_writes
+    );
+    if (tcpev_res != TCP_EVENTS_OK)
+        return tcp_error_tcp_events_err(server, tcpev_res);
 
     for (size_t i = 0; i < n_writes; i++) {
         job = io_queue_pop_front_unchecked(&server->write_queue);

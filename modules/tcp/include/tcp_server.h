@@ -1,3 +1,47 @@
+/*
+ * TCP server is a part of the IRC server which is responsible for receiving
+ * data from clients and writing data to clients.
+ *
+ * Features:
+ *  - Data can be sent to one, multiple or all clients
+ *    using tcp_server_send, tcp_server_send_multiple and
+ *    tcp_server_send_all respectively.
+ *
+ *  - Each client has read/write budget for one server step to ensure fairness.
+ *
+ *  - Slow clients can't block other clients.
+ *
+ *  - Data to be sent is stored until all recepients either receive it or disconnect.
+ *
+ *  - After one server step, new clients, disconnected clients and sent client data is
+ *    stored as TCPEvent list inside events field of the server instance,
+ *    but only until the next step.
+ *
+ *  How it works:
+ *  - This server is single-threaded edge-triggered epoll-based. It also maintains
+ *    read and write budgets for clients to prevent one or few clients to occupy
+ *    all CPU time. Since it's edge-triggered and fair it has its own read and write
+ *    queues, where scheduled jobs are listed.
+ *
+ *  - Core buisness logic is handled inside tcp_server_step. It uses epoll to accept
+ *    new clients, schedule reading and writing and append corresponding events to
+ *    the server's event list.
+ *
+ *  - Data sent by client is stored inside of arena of chained byte blocks of same size.
+ *    That way each message is stored in proper order and clients to whom that message
+ *    is addressed receives everything in proper order. This helps to avoid allocating too
+ *    much or too little space and helps to avoid complex flow-control logic. 
+ *
+ *  - Each data chain is owned by a OutputStream instance. It controls start/end block
+ *    index, length of the data and number of clients referencing to it. When stream's
+ *    ref count becomes 0, the stream and its data blocks are freed from memory.
+ *
+ *  - Particular clients own chains of OutputRef instances, with each ref owning an index
+ *    to some OutputStream.
+ *
+ * ...
+ *
+ */
 #ifndef TCP_SERVER_H
 #define TCP_SERVER_H
 
@@ -29,15 +73,21 @@ typedef struct {
     size_t events_events_max_capacity;
     size_t events_data_capacity;
     size_t events_data_max_capacity;
+    size_t read_queue_capacity;
+    size_t read_queue_max_capacity;
+    size_t write_queue_capacity;
+    size_t write_queue_max_capacity;
     size_t send_failure_report_capacity;
     size_t send_failure_report_max_capacity;
     size_t send_targets_capacity;
     size_t send_targets_max_capacity;
     size_t err_desc_capacity;
     size_t err_desc_max_capacity;
-    size_t max_send_bytes_per_client;
+    size_t max_send_bytes_per_client_per_step;
+    size_t max_read_bytes_per_client_per_step;
     size_t max_message_size;
     size_t max_client_output_size;
+    size_t max_epoll_events;
 } TCPServerConfig;
 
 typedef struct {
