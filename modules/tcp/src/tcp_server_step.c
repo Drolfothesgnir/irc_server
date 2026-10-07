@@ -139,7 +139,7 @@ TCPError tcp_server_step(TCPServer *server)
     if (tcpev_res != TCP_EVENTS_OK)
         return tcp_error_tcp_events_err(server, tcpev_res);
 
-    ReadResult read_res;
+    TCPError err;
     for (size_t i = 0; i < n_reads; i++) {
         job = io_queue_pop_front_unchecked(&server->read_queue);
         client = client_registry_find(&server->client_registry, job.cfd);
@@ -152,24 +152,9 @@ TCPError tcp_server_step(TCPServer *server)
 
         client->job_status.read_queued = false;
 
-        read_res = read_client(server, job.cfd);
-        switch (read_res.status) {
-            case READ_DRAINED:
-                continue;
-
-            case READ_BUDGET_EXHAUSTED:
-                schedule_read(server, client, job.cfd);
-                continue;
-
-            case READ_CLOSED:
-                continue;
-
-            case READ_ERR_CLIENT:
-                continue;
-
-            case READ_ERR_SYS:
-                return tcp_error_sys_err(server, read_res.sys_err);
-        }
+        err = process_read_job(server, client, job.cfd);
+        if (tcp_error_is(err))
+            return err;
     }
 
     assert(n_writes <

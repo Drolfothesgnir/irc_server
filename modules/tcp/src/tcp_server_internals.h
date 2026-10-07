@@ -15,7 +15,7 @@
  * AccConnStatus is used internally by accept_pending_connections()
  * to distinguish between results of the accept operation.
  */
-typedef struct {
+typedef enum {
     /*
      * ACC_CONN_OK means individual connection was accepted successfully.
      */
@@ -26,7 +26,6 @@ typedef struct {
      */
     ACC_CONN_NO_CONN,
 
-    ACC_CONN_ERR_SYS,
     ACC_CONN_ERR_CLIENT_REGISTRY,
     ACC_CONN_ERR_TCP_EVENTS,
     ACC_CONN_ERR_SYS,
@@ -43,25 +42,51 @@ typedef struct {
     ClientRegistryResult cr_status;
     TCPEventsResult tcpev_status; 
     int sys_err;
-} AccConnResult
+} AccConnResult;
 
 /*
  * ReadStatus is the outcome of reading received bytes from a client.
  */
 typedef enum {
+    /*
+     * READ_DRAINED means that internal read queue for a client exhausted
+     * and there is no need to read from it again.
+     */
     READ_DRAINED = 0,
+
+    /*
+     * READ_CLOSED means client closed connection from their side.
+     * Event can still contain valid data.
+     */
     READ_CLOSED,
+
+    /*
+     * READ_BUDGET_EXHAUSTED means maximum number of bytes for this
+     * user for this server step is reached.
+     */
     READ_BUDGET_EXHAUSTED,
+
+    /*
+     * READ_ERR_CLIENT means connection has broken and is not usable
+     * anymore.
+     * Event can still contain valid data.
+     */
     READ_ERR_CLIENT,
+
+    /*
+     * READ_ERR_SYS means crital system failure.
+     * In this case the event can be discarded.
+     */
     READ_ERR_SYS
 } ReadStatus;
 
 /*
- * ReadResult combines the outcome of the read_client operation
+ * ReadResult combines the outcome of the recv_client operation
  * and a possible system error (errno).
  */
 typedef struct {
     ReadStatus status;
+    size_t bytes_read;
     int sys_err;
 } ReadResult;
 
@@ -198,12 +223,17 @@ int drop_pending_connections(TCPServer *server);
 int reopen_reserve_fd(TCPServer *server);
  
 /*
- * read_client attempts to read bytes from the file descriptor cfd and
- * write that data into TCPEvents data buffer for this cfd;
+ * recv_client reads at most `limit` bytes from a socket file descriptor `cfd`
+ * into `buf`, stopping when the socket is drained, the peer closes the
+ * connection, an error occurs, or the read budget is exhausted.
+ *
+ * Any result with any status, except READ_ERR_SYS, can contain valid data.
+ * The number of valid bytes is stored in `bytes_read` field.
  */
-ReadResult read_client(
-    TCPServer *server,
-    int cfd
+ReadResult recv_client(
+    int cfd,
+    unsigned char *buf,
+    size_t limit
 );
 
 #endif
