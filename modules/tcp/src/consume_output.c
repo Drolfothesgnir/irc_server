@@ -9,6 +9,7 @@
 
 void consume_output(
         TCPServer *server,
+        ClientData *client,
         size_t n_bytes,
         int cfd
         )
@@ -17,11 +18,6 @@ void consume_output(
 
     if (n_bytes == 0)
         return;
-
-    ClientData *client_data = client_registry_find(
-            &server->client_registry,
-            cfd
-            );
 
     assert(client_data != NULL);
     assert(n_bytes <= client_data->output.bytes_pending);

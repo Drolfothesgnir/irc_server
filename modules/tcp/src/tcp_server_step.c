@@ -183,26 +183,9 @@ TCPError tcp_server_step(TCPServer *server)
 
         client->job_status.write_queued = false;
 
-        switch (flush_client(server, job.cfd)) {
-            case FLUSH_OUTPUT_EMPTY: {
-                int err = disable_epollout(server, job.cfd);
-                if (err != 0)
-                    disconnect_client_err(server, client, job.cfd);
-        
-                continue;
-            }
-
-            case FLUSH_WOULD_BLOCK:
-                continue;
-
-            case FLUSH_BUDGET_EXHAUSTED:
-                schedule_write(server, client, job.cfd);
-                continue;
-
-            case FLUSH_ERROR:
-                disconnect_client_err(server, client, job.cfd);
-                continue;
-        }
+        err = process_write_job(server, client, job.cfd);
+        if (tcp_error_is(err))
+            return err;
     }
 
     return tcp_error_no_err();

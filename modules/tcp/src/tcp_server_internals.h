@@ -184,6 +184,7 @@ void drop_output(
  */
 void consume_output(
     TCPServer *server,
+    ClientData *client,
     int cfd,
     size_t n_bytes
 );
