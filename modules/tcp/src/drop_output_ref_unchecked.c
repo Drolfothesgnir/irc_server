@@ -15,7 +15,7 @@ size_t drop_output_ref_unchecked(TCPServer *server, size_t ref_i)
             ref_i
             );
 
-    size_t next = ref->next;
+    size_t next = ref->next_ref;
     size_t stream_i = ref->stream_index;
 
     OutputStream *stream = stream_pool_get_unchecked(

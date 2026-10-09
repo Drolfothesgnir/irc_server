@@ -9,8 +9,15 @@
 #include "tcp_error_internals.h"
 #include "client_registry.h"
 #include "ref_pool.h"
-#include "stream_pool.h"
 #include "block_arena.h"
+
+#define SEND_IOV_MAX 64
+
+static void advance_iovec(
+    struct iovec **iov_ptr,
+    size_t *iovlen_ptr,
+    size_t bytes_sent
+);
 
 TCPError process_write_job(
     TCPServer *server,
@@ -18,56 +25,33 @@ TCPError process_write_job(
     int cfd
 )
 {
-    assert(server != NULL):
+    assert(server != NULL);
     assert(client != NULL);
     assert(client->output.bytes_pending > 0);
     
-    OutputRef *ref = ref_pool_get_unchecked(
-        &server->ref_pool,
-        client->output.ref_head
-    );
-    assert(ref != NULL);
-
-    OutputStream *stream = stream_pool_get_unchecked(
-        &server->stream_pool,
-        ref->stream_index
-    );
-    assert(stream != NULL);
-    assert(stream->len > 0);
-
     size_t bytes_pending = client->output.bytes_pending;
     size_t send_limit = server->config.max_send_bytes_per_client_per_step;
     assert(send_limit > 0);
 
-    size_t block_size = server->config.block_arena_block_size;
-    assert(block_size > 0);
-
     size_t byte_limit = (bytes_pending > send_limit) ? send_limit : bytes_pending;
-    size_t iov_n = (byte_limit / block_size) + 1;
 
-    struct iovec iov[iov_n];
+    struct iovec iov[SEND_IOV_MAX];
     
-    OutputBlock block;
-    for (size_t i = 0; i < iov_n; i++) {
-        block = block_arena_get_data_block_unchecked(
-            &server->block_arena,
-            stream->head_block
-        );
-        assert(block.len > 0);
-        assert(block.src != NULL);
-
-        iov[i].iov_base = block.src;
-        iov[i].iov_len = block.len;
-    }
-
+    int iov_n = build_iovec(
+        server,
+        client,
+        iov,
+        byte_limit
+    );
+        
     size_t total_sent = 0;
     struct msghdr msg;
 
-    while (total_sent < byte_limit) {
-        memset(&msg, 0, sizeof(msg));
-        msg.msg_iov = iov;
-        msg.msg_iovlen = iov_n;
+    memset(&msg, 0, sizeof(msg));
+    msg.msg_iov = iov;
+    msg.msg_iovlen = iov_n;
 
+    while (total_sent < byte_limit) {
         ssize_t bytes_sent = sendmsg(cfd, &msg, MSG_NOSIGNAL);
 
         if (bytes_sent > 0) {
@@ -80,7 +64,7 @@ TCPError process_write_job(
 
             advance_iovec(
                 &msg.msg_iov,
-                msg.iovlen,
+                &msg.msg_iovlen,
                 (size_t)bytes_sent
             );
 
@@ -93,8 +77,6 @@ TCPError process_write_job(
         
         int sys_err = errno;
         if (sys_err == EAGAIN || sys_err == EWOULDBLOCK) {
-            // do i need to enable EPOLLOUT?
-            // i think not
             return tcp_error_no_err();
         }
 
@@ -109,7 +91,7 @@ TCPError process_write_job(
                 tcp_events_push_unchecked(
                     &server->events,
                     cfd,
-                    TCP_CLIENT_CLOSED,
+                    TCP_CLIENT_ERR_CONN,
                     NULL,
                     0
                 );
@@ -130,14 +112,21 @@ TCPError process_write_job(
         }
     }
 
-    schedule_write(server, client, cfd);
+    if (client->output.bytes_pending == 0) {
+        int sys_err = disable_epollout(server, cfd);
+        if (sys_err != 0)
+            return tcp_error_sys_err(server, sys_err);
 
+        return tcp_error_no_err();
+    }
+
+    schedule_write(server, client, cfd);
     return tcp_error_no_err();
 }
 
 static void advance_iovec(
     struct iovec **iov_ptr,
-    int *iovlen_ptr,
+    size_t *iovlen_ptr,
     size_t bytes_sent
 )
 {
@@ -145,7 +134,7 @@ static void advance_iovec(
     int iovlen = *iovlen_ptr;
     int i = 0;
 
-    while (bytes_sen > 0 && i < iov_len) {
+    while (bytes_sent > 0 && i < iovlen) {
         if (bytes_sent >= iov[i].iov_len) {
             bytes_sent -= iov[i].iov_len;
             i++;
@@ -157,5 +146,5 @@ static void advance_iovec(
     }
 
     *iov_ptr = &iov[i];
-    *iov_len = iovlen - i; 
+    *iovlen_ptr = iovlen - i; 
 }

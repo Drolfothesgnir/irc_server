@@ -30,7 +30,7 @@ bool send_publish(
     ref->block_index = stream->head_block;
     ref->bytes_offset = 0;
     ref->bytes_remaining = stream->len;
-    ref->next = NO_REF;
+    ref->next_ref = NO_REF;
 
     if (was_empty) {
         assert(client_data->output.ref_head == NO_REF);
@@ -47,7 +47,7 @@ bool send_publish(
                 client_data->output.ref_tail
                 );
 
-        tail_ref->next = ref_i;
+        tail_ref->next_ref = ref_i;
         client_data->output.ref_tail = ref_i;
     }
 
