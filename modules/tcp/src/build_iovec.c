@@ -8,10 +8,11 @@
 #include "ref_pool.h"
 #include "block_arena.h"
 
-int build_iovec(
+BuildIOVecResult build_iovec(
     TCPServer *server,
     ClientData *client,
     struct iovec *iov,
+    size_t iov_capacity,
     size_t byte_limit
 )
 {
@@ -22,10 +23,17 @@ int build_iovec(
 
     while (
         next_ref != NO_REF &&
-        i < SEND_IOV_MAX &&
+        i < iov_capacity &&
         total_described < byte_limit
     ) {
         /*
+         * OutputRef represents one client's pending consumption of an
+         * entire OutputStream.
+         *
+         * block_index + bytes_offset identify the first unsent byte.
+         * unsent_bytes is the number of bytes remaining from that position
+         * to the end of the stream.
+         *
          * typedef struct {
          *  size_t stream_index;
          *  size_t block_index;
@@ -60,7 +68,7 @@ int build_iovec(
 
         while (
             next_block != NO_BLOCK &&
-            i < SEND_IOV_MAX &&
+            i < iov_capacity &&
             total_described < byte_limit
         ) {
             block = block_arena_get_data_block(
@@ -81,7 +89,7 @@ int build_iovec(
             }
 
             iov[i].iov_base = block.src;
-            iov[i].iov_len = (int)len;
+            iov[i].iov_len = len;
 
             next_block = block.next_block;
             offset = 0;
@@ -91,5 +99,8 @@ int build_iovec(
         next_ref = ref->next_ref;
     }
 
-    return (int)i;
+    return (BuildIOVecResult) {
+        .iov_count = i,
+        .bytes_described = total_described
+    };
 }

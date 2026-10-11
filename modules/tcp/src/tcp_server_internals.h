@@ -12,6 +12,12 @@
 #define CLIENT_EPOLL_BASE (EPOLLIN | EPOLLRDHUP | EPOLLET)
 
 /*
+ * SEND_IOV_MAX is the maximum number of IOVecs inside msghdr
+ * used in output sending.
+ */
+#define SEND_IOV_MAX 64
+
+/*
  * AccConnStatus is used internally by accept_pending_connections()
  * to distinguish between results of the accept operation.
  */
@@ -89,6 +95,23 @@ typedef struct {
     size_t bytes_read;
     int sys_err;
 } ReadResult;
+
+/*
+ * BuildIOVecResult describes the result of building set of
+ * `struct iovec` for usage in `sendmsg` inside `proccess_write_job`.
+ */
+typedef struct {
+    size_t iov_count;
+
+    /*
+     * build_iovec() can hit the iovec-capacity limit before
+     * it reaches the requested byte limit, especially when
+     * client output contains many small streams. This is why
+     * the function need to return the actual number of bytes
+     * to be sent.
+     */
+    size_t bytes_described;
+} BuildIOVecResult;
 
 /*
  * send_prepare ensures there are enough space inside
@@ -235,6 +258,57 @@ ReadResult recv_client(
     int cfd,
     unsigned char *buf,
     size_t limit
+);
+
+/*
+ * process_read_job attempts to read bytes from `cfd` and put them into
+ * corresponding TCPEvent data.
+ *
+ * In case of client's read budget for the current server step is exhausted
+ * the job will be rescheduled.
+ *
+ * In case of client related error the client will be dropped
+ * and a corresponding event (TCP_CLIENT_ERR_CONN) will be added.
+ *
+ * In case of critical system error a TCPError will be returned.
+ */
+TCPError process_read_job(
+    TCPServer *server,
+    ClientData *client,
+    int cfd
+);
+
+/*
+ * build_iovec maps each data-block inside client's output to the `struct iovec`
+ * and returns number of IOVecs and number of bytes described.
+ */
+BuildIOVecResult build_iovec(
+    TCPServer *server,
+    ClientData *client,
+    struct iovec *iov,
+    size_t iov_capacity,
+    size_t byte_limit
+);
+
+/*
+ * process_write_job attempts to send output data to the `cfd`.
+ *
+ * Since number of IOVecs inside one message header used in `sendmsg`
+ * is limited by SEND_IOV_MAX, the output will be sent in batches in case
+ * available IOVecs cannot describe all bytes to be sent.
+ *
+ * In case of client's write budget for the current server step is exhausted
+ * the job will be rescheduled.
+ *
+ * In case of client related error the client will be dropped
+ * and a corresponding event (TCP_CLIENT_ERR_CONN) will be added.
+ *
+ * In case of critical system error a TCPError will be returned.
+ */
+TCPError process_write_job(
+    TCPServer *server,
+    ClientData *client,
+    int cfd
 );
 
 #endif
