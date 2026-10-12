@@ -56,37 +56,187 @@
 #include "send_failure_report.h"
 #include "tcp_errors.h"
 
+// TODO: doc field size constraints.
+// TODO: doc default values.
 typedef struct {
+    /*
+     * max_pending_bytes_per_client means the maximum number of bytes
+     * which can be stored inside the client's output queue.
+     * Trying to send data to a client whose output queue has reached
+     * its size limit will fail.
+     */
     size_t max_pending_bytes_per_client;
+
+    /*
+     * max_message_size means the maximum number of bytes which can be
+     * send in one call of tcp_server_send, tcp_server_send_multiple and
+     * tcp_server_send_all.
+     */
     size_t max_message_size;
+
+    /*
+     * block_arena_block_size is the number of bytes which can be stored
+     * inside one block of the output queue.
+     */
     size_t block_arena_block_size;
+
+    /*
+     * block_arena_capacity means initial number of data blocks allocated
+     * inside the output queue after the sever start.
+     */
     size_t block_arena_capacity;
+
+    /*
+     * block_arena_max_capacity means maximum number of data blocks
+     * that can be allocated inside the output queue at the same time.
+     */
     size_t block_arena_max_capacity;
+
+    /*
+     * stream_pool_capacity means initial number of data streams 
+     * allocated inside the output queue after the server start.
+     */
     size_t stream_pool_capacity;
+
+    /*
+     * stream_pool_max_capacity means maximum number of data streams
+     * that can be allocated inside the output queue at the same time.
+     */
     size_t stream_pool_max_capacity;
+
+    /*
+     * ref_pool_capacity means the initial number of stream references
+     * allocated inside the output queue after the server start.
+     */
     size_t ref_pool_capacity;
+
+    /*
+     * ref_pool_max_capacity means maximum number of stream references
+     * that can be allocated inside the output queue at the same time.
+     */
     size_t ref_pool_max_capacity;
+
+    /* The client registry is a direct-access table with client file
+     * descriptors as keys which means that the total number of slots
+     * inside the registry must be greater than or equal to the largest
+     * file descriptor the kernel assignes to the one of the accepted
+     * clients. client_registry_clients_capacity means the number of
+     * client slots allocated after the start of the server, that is
+     * the largest file descriptor integer which can be assigned to
+     * a client object without resizing the table.
+     */
     size_t client_registry_clients_capacity;
+
+    /*
+     * The client registry also maintains list of active client FDs
+     * for faster lookup. client_registry_active_capacity means the 
+     * number of allocated such FDs after the server start.
+     */
     size_t client_registry_active_capacity;
+
+    /*
+     * client_registry_max_clients means maximum number of active
+     * clients on the server.
+     */
     size_t client_registry_max_clients;
+
+    /*
+     * events_events_capacity means the initial number of TCP events
+     * allocated after the server start.
+     */
     size_t events_events_capacity;
+
+    /*
+     * events_events_max_capacity means the maximum number of events
+     * allocated at the same time.
+     */
     size_t events_events_max_capacity;
+
+    /*
+     * events_data_capacity means initial number of allocated bytes,
+     * used to store the data sent by clients, inside
+     * the TCP events field.
+     */
     size_t events_data_capacity;
+
+    /*
+     * events_data_max_capacity means the maximum number of allocated
+     * bytes, used to store the data sent by clients, inside
+     * the TCP events field at the same time.
+     */
     size_t events_data_max_capacity;
+
+    /*
+     * read_queue_capacity means the initial number of job slots
+     * allocated inside internal read queue after the server start.
+     */
     size_t read_queue_capacity;
+
+    /*
+     * read_queue_max_capacity means the maximum number of FDs the
+     * internal read queue can hold at the same time.
+     */
     size_t read_queue_max_capacity;
+
+    /*
+     * write_queue_capacity means the initial number of write job
+     * slots allocated inside internal write queue after the
+     * server start.
+     */
     size_t write_queue_capacity;
+
+    /*
+     * write_queue_max_capacity means the maximum number of write
+     * job slots the internal write queue can hold at the same time.
+     */
     size_t write_queue_max_capacity;
+
+    /*
+     * send_failure_report_capacity is the number of allocated send 
+     * failure slots after the server start.
+     */
     size_t send_failure_report_capacity;
+
+    /*
+     * send_failure_report_max_capacity means the maximum number of
+     * allocated failure report slots at the same time.
+     */
     size_t send_failure_report_max_capacity;
+
+    /*
+     * send_targets_capacity means the initial number of send targets
+     * allocated inside internal target list after the server start.
+     */
     size_t send_targets_capacity;
+
+    /*
+     * send_targets_max_capacity means the maximum number of
+     * allocated send targets inside internal target list at the same
+     * time.
+     */
     size_t send_targets_max_capacity;
-    size_t err_desc_capacity;
-    size_t err_desc_max_capacity;
+
+    // size_t err_desc_capacity;
+    // size_t err_desc_max_capacity;
+
+    /*
+     * max_send_bytes_per_client_per_step is used for fairness. It means
+     * the maximum number of bytes that can be send to one client per one
+     * server step - `tcp_server_step()` call.
+     */
     size_t max_send_bytes_per_client_per_step;
+
+    /*
+     * max_read_bytes_per_client_per_step is used for fairness. It means
+     * the maximum number of bytes that can be read from one client per one
+     * server step - `tcp_server_step()` call.
+     */
     size_t max_read_bytes_per_client_per_step;
-    size_t max_message_size;
-    size_t max_client_output_size;
+
+    /*
+     * max_epoll_events means the maximum number of IO events which server
+     * asks OS to observe.
+     */
     size_t max_epoll_events;
 } TCPServerConfig;
 
