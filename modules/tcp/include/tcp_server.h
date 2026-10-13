@@ -256,7 +256,6 @@ typedef struct {
     TCPEvents events;
     SendFailureReport send_report;
     SendTargets send_targets;
-    char *err_desc;
     int ep_fd;
     int server_fd;
 } TCPServer;
@@ -400,6 +399,13 @@ TCPError tcp_server_send_all(
         size_t len
         );
 
+/*
+ * tcp_server_disconnect closes client's file descriptor `cfd`, removes the client from the
+ * registry and clears their output queue.
+ *
+ * In case of invalid server pointer or missing client the function won't raise any errors,
+ * it's always silent.
+ */
 void tcp_server_disconnect(
         TCPServer *server,
         int cfd
@@ -439,6 +445,45 @@ void tcp_server_disconnect(
 TCPError tcp_server_step(
         TCPServer *server
         );
+
+/*
+ * tcp_server_get_const_events_unchecked returns a descriptor of the list of the TCP events
+ * which were created during the latest call of `tcp_server_step`.
+ *
+ * Important: the list described is only valid if the latest call of `tcp_server_step` didn't
+ * return an error AND until the next call of the step function.
+ *
+ * Preconditions:
+ *  - server points to a successfully initialized TCPServer whose internal invariants hold.
+ *
+ *  - tcp_server_step didn't return an error on latest call.
+ *
+ *  - No other execution context may modify server, the client registry, client output queues,
+ *    ref pool, stream pool or block arena while this function is executing.
+ */
+TCPEventList tcp_server_get_const_events_unchecked(
+    const TCPServer *server
+);
+
+/*
+ * tcp_server_get_const_send_failures_unchecked returns a descriptor of the list of the
+ * issues occured during the latest call of `tcp_server_send_multiple` or `tcp_server_send_all`.
+ *
+ * Important: the list described is only valid if the latest call of `tcp_server_send_multiple`
+ * or `tcp_server_send_all` didn't return an error AND until the next call of one of the send
+ * functions mentioned above.
+ *
+ * Preconditions:
+ *  - server points to a successfully initialized TCPServer whose internal invariants hold.
+ *
+ *  - tcp_server_send_multiple or tcp_server_send_all didn't return an error on latest call.
+ *
+ *  - No other execution context may modify server, the client registry, client output queues,
+ *    ref pool, stream pool or block arena while this function is executing.
+ */
+TCPSendFailureList tcp_server_get_const_send_failures_unchecked(
+    const TCPServer *server
+);
 
 void tcp_server_shutdown(
         TCPServer *server
