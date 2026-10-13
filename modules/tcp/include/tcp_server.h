@@ -17,6 +17,10 @@
  *    stored as TCPEvent list inside events field of the server instance,
  *    but only until the next step.
  *
+ *  - Events like "client send data" or "client disconnected" are stored inside the
+ *    `events` field of the server instance. The list refreshes on each `tcp_server_step`
+ *    call.
+ *
  *  How it works:
  *  - This server is single-threaded edge-triggered epoll-based. It also maintains
  *    read and write budgets for clients to prevent one or few clients to occupy
@@ -31,6 +35,9 @@
  *    That way each message is stored in proper order and clients to whom that message
  *    is addressed receives everything in proper order. This helps to avoid allocating too
  *    much or too little space and helps to avoid complex flow-control logic. 
+ *
+ *  - Send target FDs are stored inside internal queue. After a send method call
+ *    failed send descriptors are stored inside send failure report.
  *
  *  - Each data chain is owned by a OutputStream instance. It controls start/end block
  *    index, length of the data and number of clients referencing to it. When stream's
@@ -253,6 +260,11 @@ typedef struct {
     int ep_fd;
     int server_fd;
 } TCPServer;
+
+/*
+ * tcp_server_default_config creates a default version of the TCPServerConfig.
+ */
+TCPServerConfig tcp_server_default_config(void);
 
 TCPError tcp_server_init(
         TCPServer *server,
