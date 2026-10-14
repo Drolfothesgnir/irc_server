@@ -2,6 +2,7 @@
 #define TCP_ERRORS_H
 
 #include <stddef.h>
+#include <stdbool.h>
 
 typedef enum {
     TCP_SUBM_GLOBAL = 0,
@@ -15,7 +16,7 @@ typedef enum {
 typedef enum {
     TCP_OP_NONE = 0,
     TCP_OP_SEND,
-    CLIENT_REGISTRY_ADD
+    TCP_OP_CLIENT_REGISTRY_ADD
 } TCPOperation;
 
 typedef enum {
@@ -28,9 +29,21 @@ typedef struct {
     TCPSubmodule submodule;
     TCPOperation operaion;
     TCPErrorCode code;
-    char *description;
-    size_t desc_len;
     int sys_errno;
 } TCPError;
+
+bool tcp_error_is(TCPError err);
+
+const char *tcp_error_code_string(TCPErrorCode code);
+
+const char *tcp_submodule_string(TCPSubmodule submodule);
+
+const char *tcp_operation_string(TCPOperation operation);
+
+size_t tcp_error_format(
+    const TCPError *err,
+    char *buf,
+    size_t buf_size
+);
 
 #endif

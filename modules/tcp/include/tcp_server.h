@@ -53,6 +53,7 @@
 #define TCP_SERVER_H
 
 #include <stddef.h>
+#include <sys/epoll.h>
 
 #include "block_arena.h"
 #include "stream_pool.h"
@@ -62,6 +63,9 @@
 #include "send_targets.h"
 #include "send_failure_report.h"
 #include "tcp_errors.h"
+#include "io_queue.h"
+#include "send_failure_report.h"
+#include "send_targets.h"
 
 // TODO: doc field size constraints.
 // TODO: doc default values.
@@ -254,10 +258,14 @@ typedef struct {
     RefPool ref_pool;
     ClientRegistry client_registry;
     TCPEvents events;
+    IOQueue read_queue;
+    IOQueue write_queue;
     SendFailureReport send_report;
     SendTargets send_targets;
+    struct epoll_event *epoll_events;
     int ep_fd;
     int server_fd;
+    int reserve_fd;
 } TCPServer;
 
 /*
