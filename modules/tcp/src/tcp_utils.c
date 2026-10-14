@@ -5,7 +5,7 @@
 #include "tcp_server_internals.h"
 #include "tcp_error_internals.h"
 
-int reopen_reserve_fd(TCPServer *server)
+int open_reserve_fd(TCPServer *server)
 {
     assert(server != NULL);
     assert(server->reserve_fd == -1);

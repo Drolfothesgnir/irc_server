@@ -64,7 +64,7 @@ int drop_pending_connections(TCPServer *server)
     }
 
     if (reserve_fd_closed) {
-        int sys_err = reopen_reserve_fd(server);
+        int sys_err = open_reserve_fd(server);
         if (sys_err != 0)
             return sys_err;
     }

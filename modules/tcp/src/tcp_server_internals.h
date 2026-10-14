@@ -238,13 +238,13 @@ AccConnResult accept_connection(TCPServer *server);
 int drop_pending_connections(TCPServer *server);
 
 /*
- * reopen_reserve_fd attempts to re-acquire auxilary file descriptor, which can
+ * open_reserve_fd attempts to acquire auxilary file descriptor, which can
  * later be closed to free system resources and prevent system from failing to
  * close pending connections because of ENFILE/EMFILE.
  *
  * In case of critical failure, value of errno will be returned.
  */
-int reopen_reserve_fd(TCPServer *server);
+int open_reserve_fd(TCPServer *server);
  
 /*
  * recv_client reads at most `limit` bytes from a socket file descriptor `cfd`

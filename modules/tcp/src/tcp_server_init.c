@@ -1,4 +1,5 @@
 #include <stdlib.h>
+#include <unistd.h>
 #include <sys/epoll.h>
 
 #include "tcp_server.h"
@@ -14,7 +15,8 @@ TCPError tcp_server_init(
     TCPServerConfig config
 )
 {
-    assert(server != NULL);
+    if (server == NULL)
+        return tcp_error_null_arg(TCP_OP_INIT);
 
     TCPError err;
 
@@ -25,6 +27,13 @@ TCPError tcp_server_init(
     if (tcp_error_is(err))
         return err;
     
+    server->config = config;
+
+    server->server_fd = -1;
+    server->epoll_fd = -1;
+    server->reserve_fd = -1;
+    server->epoll_events = NULL;
+
     /*
      * BLOCK ARENA INIT
      */
@@ -53,7 +62,7 @@ TCPError tcp_server_init(
             sp_res,
             TCP_OP_INIT
         );
-        goto err_stream_pool;
+        goto cleanup_block_arena;
     }
 
     /*
@@ -69,7 +78,7 @@ TCPError tcp_server_init(
             rp_res,
             TCP_OP_INIT
         );
-        goto err_ref_pool;
+        goto cleanup_stream_pool;
     }
 
     /*
@@ -86,7 +95,7 @@ TCPError tcp_server_init(
             cr_res,
             TCP_OP_INIT
         );
-        goto err_client_registry;
+        goto cleanup_ref_pool;
     }
 
     /*
@@ -104,7 +113,7 @@ TCPError tcp_server_init(
             ev_res,
             TCP_OP_INIT
         );
-        goto err_tcp_events;
+        goto cleanup_client_registry;
     }
 
     /*
@@ -121,7 +130,7 @@ TCPError tcp_server_init(
             l_res,
             TCP_OP_INIT
         );
-        goto err_read_queue;
+        goto cleanup_events;
     }
 
     /*
@@ -137,7 +146,7 @@ TCPError tcp_server_init(
             l_res,
             TCP_OP_INIT
         );
-        goto err_write_queue;
+        goto cleanup_read_queue;
     }
 
     /*
@@ -153,7 +162,7 @@ TCPError tcp_server_init(
             l_res,
             TCP_OP_INIT
         );
-        goto err_send_failure_report;
+        goto cleanup_write_queue;
     }
 
     /*
@@ -169,19 +178,22 @@ TCPError tcp_server_init(
             l_res,
             TCP_OP_INIT
         );
-        goto err_send_targets;
+        goto cleanup_send_report;
     }
 
     /*
      * EPOLL EVENTS ALLOC
      */
     server->epoll_events = malloc(
-        config.max_epoll_events * sizeof(struct epoll_event)
+        /*
+         * size_t overflow check is performed inside validate_config.
+         */
+        config.max_epoll_events * sizeof(*server->epoll_events)
     );
     if (server->epoll_events == NULL) {
         // different name maybe?
         err = tcp_error_alloc(TCP_OP_INIT);
-        goto err_send_targets;
+        goto cleanup_send_targets;
     }
 
     /*
@@ -193,7 +205,7 @@ TCPError tcp_server_init(
             sys_err,
             TCP_OP_INIT
         );
-        goto err_reserve_fd;
+        goto cleanup_epoll_events;
     }
 
     /*
@@ -209,34 +221,40 @@ TCPError tcp_server_init(
             sys_err,
             TCP_OP_INIT
         );
-        goto err_epoll_server;
+        goto cleanup_epoll_events;
     }
 
     return tcp_error_no_err();
 
-    err_epoll_server:
-        close(server->reserve_fd);
-        server->reserve_fd = -1;
-        server->server_fd = -1;
-        server->epoll_fd = -1;
-    err_reserve_fd:
+    cleanup_epoll_events:
         free(server->epoll_events);
-        server->epoll_events = NULL;
-    err_send_targets:
-        SendFailureReport_destroy(&server->send-report);
-    err_send_failure_report:
+
+    cleanup_send_targets:
+        SendTargets_destroy(&server->send_targets);
+
+    cleanup_send_report:
+        SendFailureReport_destroy(&server->send_report);
+
+    cleanup_write_queue:
         io_queue_destroy(&server->write_queue);
-    err_write_queue:
+
+    cleanup_read_queue:
         io_queue_destroy(&server->read_queue);
-    err_read_queue:
+
+    cleanup_events:
         tcp_events_destroy(&server->events);
-    err_tcp_events:
+
+    cleanup_client_registry:
         client_registry_destroy(&server->client_registry);
-    err_client_registry:
+
+    cleanup_ref_pool:
         ref_pool_destroy(&server->ref_pool);
-    err_ref_pool:
+
+    cleanup_stream_pool:
         stream_pool_destroy(&server->stream_pool);
-    err_stream_pool:
+
+    cleanup_block_arena:
         block_arena_destroy(&server->block_arena);
+        
     return err;
 }
