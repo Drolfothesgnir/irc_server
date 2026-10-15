@@ -75,6 +75,10 @@ typedef struct {
      * which can be stored inside the client's output queue.
      * Trying to send data to a client whose output queue has reached
      * its size limit will fail.
+     *
+     * The value must be greater than 0 and less than SIZE_MAX.
+     *
+     * Default value is 16 * 1024 = 16384 bytes.
      */
     size_t max_pending_bytes_per_client;
 
@@ -82,12 +86,23 @@ typedef struct {
      * max_message_size means the maximum number of bytes which can be
      * send in one call of tcp_server_send, tcp_server_send_multiple and
      * tcp_server_send_all.
+     *
+     * The value must be greater than 0. It also MUST be at most 1/2 of
+     * max_pending_bytes_per_client, otherwise
+     * tcp_server_init call will return
+     * TCP_ERR_MAX_MESSAGE_SIZE_DISPROPORTIONAL.
+     *
+     * Default value is 4 * 1024 = 4096 bytes.
      */
     size_t max_message_size;
 
     /*
      * block_arena_block_size is the number of bytes which can be stored
      * inside one block of the output queue.
+     *
+     * The value must be greater than 0 and less than SIZE_MAX.
+     *
+     * Default values is 4 * 1024 = 4096 bytes.
      */
     size_t block_arena_block_size;
 
@@ -227,9 +242,6 @@ typedef struct {
      */
     size_t send_targets_max_capacity;
 
-    // size_t err_desc_capacity;
-    // size_t err_desc_max_capacity;
-
     /*
      * max_send_bytes_per_client_per_step is used for fairness. It means
      * the maximum number of bytes that can be send to one client per one
@@ -249,6 +261,11 @@ typedef struct {
      * asks OS to observe.
      */
     size_t max_epoll_events;
+
+    /*
+     * port is just a network port assigned to a server instance.
+     */
+    int port;
 } TCPServerConfig;
 
 typedef struct {
