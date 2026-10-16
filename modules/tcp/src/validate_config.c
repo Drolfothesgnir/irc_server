@@ -1,5 +1,7 @@
 #include <assert.h>
 #include <limits.h>
+#include <stddef.h>
+#include <sys/resource.h>
 
 #include "tcp_server_internals.h"
 #include "tcp_error_internals.h"
@@ -58,14 +60,107 @@ TCPError validate_config(TCPServerConfig *config)
     /*
      * block_arena_max_capacity
      */
-    if (config->block_arena_max_capacity == 0)
-        return tcp_error_config_err(
-            TCP_ERR_ZERO_BA_MAX_CAPACITY
-        );
-
     if (config->block_arena_max_capacity >
         (SIZE_MAX / config->block_arena_block_size))
         return tcp_error_config_err(
             TCP_ERR_TOO_BIG_BA_MAX_CAPACITY
         );
 
+    size_t ba_max_bytes = config->block_arena_max_capacity *
+        config->block_arena_block_size;
+
+    if (ba_max_bytes == 0)
+        return tcp_error_config_err(
+            TCP_ERR_ZERO_BA_MAX_CAPACITY
+        );
+
+    if (config->block_arena_max_capacity <
+        config->block_arena_capacity)
+        return tcp_error_config_err(
+            TCP_ERR_BA_MAX_CAP_LT_CAP
+        );
+
+    if (ba_max_bytes < config->max_pending_bytes_per_client)
+        return tcp_error_config_err(
+            TCP_ERR_BA_TOTAL_BYTE_COUNT_TOO_SMALL
+        );
+
+    /*
+     * stream_pool_max_capacity
+     */
+    if (config->stream_pool_max_capacity == 0)
+        return tcp_error_config_err(
+            TCP_ERR_ZERO_SP_MAX_CAPACITY
+        );
+        
+    // do i need to define stricter higher limit?
+    if (config->stream_pool_max_capacity == SIZE_MAX)
+        return tcp_error_config_err(
+            TCP_ERR_TOO_BIG_SP_MAX_CAPACITY
+        );
+
+    if (config->stream_pool_max_capacity <
+        config->stream_pool_capacity)
+        return tcp_error_config_err(
+            TCP_ERR_SP_MAX_CAP_LT_CAP
+        );
+
+    /*
+     * ref_pool_max_capacity
+     */
+    if (config->ref_pool_max_capacity == 0)
+        return tcp_error_config_err(
+            TCP_ERR_ZERO_RP_MAX_CAPACITY
+        );
+
+    if (config->ref_pool_max_capacity <
+        config->stream_pool_max_capacity)
+        return tcp_error_config_err(
+            // naming always hard for me
+            TCP_ERR_RP_MAX_CAP_LT_SP_MAX_CAP
+        );
+
+    if (config->ref_pool_max_capacity <
+        config->ref_pool_capacity)
+        return tcp_error_config_err(
+            TCP_ERR_RP_MAX_CAP_LT_CAP
+        );
+        
+    if (config->ref_pool_max_capacity == SIZE_MAX)
+        return tcp_error_config_err(
+            TCP_ERR_TOO_BIG_RP_MAX_CAPACITY
+        );
+
+    /*
+     * client_registry_clients_capacity
+     */
+    if (config->client_registry_clients_capacity == 0)
+        return tcp_error_config_err(
+            TCP_ERR_ZERO_CR_CLIENTS_CAP
+        );
+
+    // is RLIMIT_NOFILE a right higher limit
+    if (config->client_registry_clients_capacity >
+        RLIMIT_NOFILE);
+        return tcp_error_config_err(
+            TCP_ERR_CR_CLIENTS_CAP_TOO_BIG
+        );
+
+    /*
+     * client_registry_max_clients
+     */
+    if (config->client_registry_max_clients == 0)
+        return tcp_error_config_err(
+            TCP_ERR_ZERO_CR_MAX_CLIENTS
+        );
+        
+    if (config->client_registry_max_clients >= (size_t)INT_MAX)
+        return tcp_error_config_err(
+            TCP_ERR_CR_MAX_CLIENTS_TOO_BIG
+        );
+
+    if (config->client_registry_max_clients <
+        config->client_registry_active_clients)
+        return tcp_error_config_err(
+            TCP_ERR_CR_MAX_CLIENTS_LT_ACTIVE_CLIENTS
+        );

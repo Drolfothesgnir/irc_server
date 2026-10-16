@@ -87,9 +87,9 @@ typedef struct {
      * send in one call of tcp_server_send, tcp_server_send_multiple and
      * tcp_server_send_all.
      *
-     * The value must be greater than 0. It also MUST be at most 1/2 of
-     * max_pending_bytes_per_client, otherwise
-     * tcp_server_init call will return
+     * The value must be greater than 0.
+     * It also MUST be at most 1/2 of max_pending_bytes_per_client,
+     * otherwise tcp_server_init call will return
      * TCP_ERR_MAX_MESSAGE_SIZE_DISPROPORTIONAL.
      *
      * Default value is 4 * 1024 = 4096 bytes.
@@ -109,36 +109,70 @@ typedef struct {
     /*
      * block_arena_capacity means initial number of data blocks allocated
      * inside the output queue after the sever start.
+     *
+     * Default value is 512 blocks.
      */
     size_t block_arena_capacity;
 
     /*
      * block_arena_max_capacity means maximum number of data blocks
      * that can be allocated inside the output queue at the same time.
+     *
+     * This value must be greater than 0. 
+     * Total max number of bytes in the arena, that is
+     * block_arena_block_size * block_arena_max_capacity, should be
+     * at least as large as max_pending_bytes_per_client, otherwise
+     * tcp_server_init call will return
+     * TCP_ERR_BA_TOTAL_BYTE_COUNT_TOO_SMALL.
+     * This value must be greater or equal to block_arena_capacity,
+     * otherwilse tcp_server_init call will return
+     * TCP_ERR_BA_MAX_CAP_LT_CAP.
+     *
+     * Default value is 16 * 1024 = 16384 blocks;
      */
     size_t block_arena_max_capacity;
 
     /*
      * stream_pool_capacity means initial number of data streams 
      * allocated inside the output queue after the server start.
+     *
+     * Default value is 256 streams;
      */
     size_t stream_pool_capacity;
 
     /*
      * stream_pool_max_capacity means maximum number of data streams
      * that can be allocated inside the output queue at the same time.
+     *
+     * This value must be greater than 0 and less than SIZE_MAX.
+     * Also this must be greater than or equal to stream_pool_capacity,
+     * otherwise tcp_server_init call will return
+     * TCP_ERR_SP_MAX_CAP_LT_CAP.
+     *
+     * Default value is 8 * 1024 = 8192 streams.
      */
     size_t stream_pool_max_capacity;
 
     /*
      * ref_pool_capacity means the initial number of stream references
      * allocated inside the output queue after the server start.
+     *
+     * Default values is 2048 refs.
      */
     size_t ref_pool_capacity;
 
     /*
      * ref_pool_max_capacity means maximum number of stream references
      * that can be allocated inside the output queue at the same time.
+     *
+     * This value must be greater than 0 and less than SIZE_MAX.
+     * It must be greater or equal to stream_pool_max_capacity,
+     * otherwise tcp_server_init will return
+     * TCP_ERR_RP_MAX_CAP_LT_SP_MAX_CAP. 
+     * It must be greater or equal to ref_pool_capacity, otherwise
+     * tcp_server_init will return TCP_ERR_RP_MAX_CAP_LT_CAP.
+     *
+     * Default value is 64 * 1024 = 65536 refs.
      */
     size_t ref_pool_max_capacity;
 
@@ -150,6 +184,12 @@ typedef struct {
      * client slots allocated after the start of the server, that is
      * the largest file descriptor integer which can be assigned to
      * a client object without resizing the table.
+     *
+     * This value must be greater than 0.
+     * This value must less than RLIMIT_NOFILE, otherwise
+     * tcp_server_init will return TCP_ERR_CR_CLIENTS_TOO_BIG.
+     *
+     * Default value is 512.
      */
     size_t client_registry_clients_capacity;
 
@@ -157,12 +197,23 @@ typedef struct {
      * The client registry also maintains list of active client FDs
      * for faster lookup. client_registry_active_capacity means the 
      * number of allocated such FDs after the server start.
+     *
+     * Default values is 256 clients.
      */
     size_t client_registry_active_capacity;
 
     /*
      * client_registry_max_clients means maximum number of active
      * clients on the server.
+     *
+     * This value must be greater than 0.
+     * This value must be less than INT_MAX, otherwise tcp_server_init
+     * will return TCP_ERR_CR_MAX_CLIENTS_TOO_BIG.
+     * This value must be greater than or equal to 
+     * clients_registry_active_clients, otherwise tcp_server_init
+     * will return TCP_ERR_CR_MAX_CLIENTS_LT_ACTIVE_CLIENTS.
+     *
+     * Default value is 1024 clients.
      */
     size_t client_registry_max_clients;
 
