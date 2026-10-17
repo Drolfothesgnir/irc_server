@@ -42,5 +42,7 @@ TCPServerConfig tcp_server_default_config(void)
         .max_read_bytes_per_client_per_step = 4 * 1024,
 
         .max_epoll_events = 512
+
+        .port = 3002
     };
 }}

@@ -88,7 +88,7 @@ typedef struct {
      * tcp_server_send_all.
      *
      * The value must be greater than 0.
-     * It also MUST be at most 1/2 of max_pending_bytes_per_client,
+     * It also must be at most 1/2 of max_pending_bytes_per_client,
      * otherwise tcp_server_init call will return
      * TCP_ERR_MAX_MESSAGE_SIZE_DISPROPORTIONAL.
      *
@@ -220,12 +220,22 @@ typedef struct {
     /*
      * events_events_capacity means the initial number of TCP events
      * allocated after the server start.
+     *
+     * Default value is 128.
      */
     size_t events_events_capacity;
 
     /*
      * events_events_max_capacity means the maximum number of events
      * allocated at the same time.
+     *
+     * This value must be greater than 0.
+     * This value must be greater or equal to events_events_capacity.
+     * This value must be greater or equal to max_epoll_events,
+     * otherwise tcp_server_init will return
+     * TCP_ERR_EV_EV_MAX_CAP_LT_MAX_EP_EV.
+     *
+     * Default value is 2048 events.
      */
     size_t events_events_max_capacity;
 
@@ -310,6 +320,12 @@ typedef struct {
     /*
      * max_epoll_events means the maximum number of IO events which server
      * asks OS to observe.
+     *
+     * This value must be greater than 0.
+     * This value must be less than INT_MAX, otherwise tcp_server_init
+     * will return TCP_ERR_MAX_EPOLL_EVENTS_TOO_BIG.
+     *
+     * Default value is 512 events.
      */
     size_t max_epoll_events;
 

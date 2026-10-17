@@ -164,3 +164,67 @@ TCPError validate_config(TCPServerConfig *config)
         return tcp_error_config_err(
             TCP_ERR_CR_MAX_CLIENTS_LT_ACTIVE_CLIENTS
         );
+
+    /*
+     * max_epoll_events
+     */
+    if (config->max_epoll_events == 0)
+        return tcp_error_config_err(
+            TCP_ERR_ZERO_MAX_EPOLL_EVENTS
+        );
+
+    if (config->max_epoll_events >= (size_t)INT_MAX)
+        return tcp_error_config_err(
+            TCP_ERR_MAX_EPOLL_EVENTS_TOO_BIG
+        );
+
+    /*
+     * max_send_bytes_per_client_per_step
+     */
+    if (config->max_send_bytes_per_client_per_step == 0)
+        return tcp_error_config_err(
+            TCP_ERR_ZERO_SEND_BYTE_LIMIT
+        );
+
+    if (config->max_send_bytes_per_client_per_step >=
+        config->max_pending_bytes_per_client)
+        return tcp_error_config_err(
+            TCP_ERR_//... How to name it?
+        );
+
+    // ...
+    
+    /*
+     * events_events_max_capacity
+     */
+    if (config->events_events_max_capacity == 0)
+        return tcp_error_config_err(
+            TCP_ERR_ZERO_EVENTS_EVENTS_MAX_CAPACITY
+        );
+
+    if (config->events_events_max_capacity <
+        config->max_epoll_events)
+        return tcp_error_config_err(
+            TCP_ERR_EV_EV_MAX_CAP_LT_MAX_EP_EV
+        );
+
+    if (config->events_events_max_capacity <
+        config->events_events_capacity)
+        return tcp_error_config_err(
+            TCP_ERR_EV_EV_MAX_CAP_LT_EV_EV_CAP
+        );
+    
+    if (config->events_events_max_capacity == SIZE_MAX)
+        return tcp_error_config_err(
+            TCP_ERR_EVENTS_EVENTS_MAX_CAPACITY_TOO_BIG
+        );
+
+    /*
+     * events_data_max_capacity
+     */
+    if (config->events_data_max_capacity == 0)
+        return tcp_error_config(
+            TCP_ERR_ZERO_EVENTS_DATA_CAPACITY
+        );
+
+    if (config->events_data_max_capacity
