@@ -76,7 +76,7 @@ typedef struct {
      * Trying to send data to a client whose output queue has reached
      * its size limit will fail.
      *
-     * The value must be greater than 0 and less than SIZE_MAX.
+     * The value must be greater than 0.
      *
      * Default value is 16 * 1024 = 16384 bytes.
      */
@@ -88,9 +88,7 @@ typedef struct {
      * tcp_server_send_all.
      *
      * The value must be greater than 0.
-     * It also must be at most 1/2 of max_pending_bytes_per_client,
-     * otherwise tcp_server_init call will return
-     * TCP_ERR_MAX_MESSAGE_SIZE_DISPROPORTIONAL.
+     * The value must not be greater than max_pending_bytes_per_client.
      *
      * Default value is 4 * 1024 = 4096 bytes.
      */
@@ -307,6 +305,10 @@ typedef struct {
      * max_send_bytes_per_client_per_step is used for fairness. It means
      * the maximum number of bytes that can be send to one client per one
      * server step - `tcp_server_step()` call.
+     *
+     * The value must be greater than 0.
+     *
+     * Default value is 4 * 1024 = 4096 bytes.
      */
     size_t max_send_bytes_per_client_per_step;
 
@@ -314,6 +316,10 @@ typedef struct {
      * max_read_bytes_per_client_per_step is used for fairness. It means
      * the maximum number of bytes that can be read from one client per one
      * server step - `tcp_server_step()` call.
+     *
+     * The value must be greater than 0.
+     *
+     * Default value is 4 * 1024 = 4096 bytes.
      */
     size_t max_read_bytes_per_client_per_step;
 
@@ -321,9 +327,8 @@ typedef struct {
      * max_epoll_events means the maximum number of IO events which server
      * asks OS to observe.
      *
-     * This value must be greater than 0.
-     * This value must be less than INT_MAX, otherwise tcp_server_init
-     * will return TCP_ERR_MAX_EPOLL_EVENTS_TOO_BIG.
+     * The value must be greater than 0.
+     * The value must be less than or equal to INT_MAX.
      *
      * Default value is 512 events.
      */
@@ -331,6 +336,11 @@ typedef struct {
 
     /*
      * port is just a network port assigned to a server instance.
+     *
+     * The value must be greater or equal than 0.
+     * The value must be less than or equal to UINT16_MAX.
+     *
+     * Default value is 3148.
      */
     int port;
 } TCPServerConfig;

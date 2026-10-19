@@ -43,6 +43,6 @@ TCPServerConfig tcp_server_default_config(void)
 
         .max_epoll_events = 512
 
-        .port = 3002
+        .port = 3148
     };
 }}
