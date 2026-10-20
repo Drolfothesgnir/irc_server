@@ -367,6 +367,17 @@ typedef struct {
  */
 TCPServerConfig tcp_server_default_config(void);
 
+/*
+ * tcp_server_init initializes all server's submodule instances and starts an actual
+ * IPv4 TCP server.
+ * After the call the server immediately starts accepting connections.
+ *
+ * In case of config issues, submodule initialization failures or system errors
+ * a corresponding TCPError will be returned.
+ *
+ * Preconditions:
+ *  - server is not NULL.
+ */
 TCPError tcp_server_init(
         TCPServer *server,
         TCPServerConfig config

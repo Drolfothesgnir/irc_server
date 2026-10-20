@@ -311,4 +311,30 @@ TCPError process_write_job(
     int cfd
 );
 
+/*
+ * validate_config checks if config's fields, which are not related to any 
+ * particular server module, like max_message_size, for example, are consistent.
+ *
+ * In case of issues a TCPError with TCPConfigErrorContext will be returned.
+ */
+TCPError validate_config(const TCPConfig *config);
+
+/*
+ * establish_epoll_server starts an actual IPv4 TCP server on the
+ * provided `port`.
+ * The server uses epoll internally to check state of sockets.
+ * After the call the server immediately starts to accept connections.
+ *
+ * It returns 0 in case of success and value of errno otherwise.
+ *
+ * In case of success, `pserver_fd` will be equal to the server assigned
+ * file descriptor and `pepoll_fd` will be equal to the epoll instance
+ * file descriptor.
+ */
+int establish_epoll_server(
+    int port,
+    int *pserver_fd,
+    int *pepoll_fd
+);
+
 #endif
