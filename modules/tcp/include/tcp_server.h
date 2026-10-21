@@ -357,7 +357,7 @@ typedef struct {
     SendFailureReport send_report;
     SendTargets send_targets;
     struct epoll_event *epoll_events;
-    int ep_fd;
+    int epoll_fd;
     int server_fd;
     int reserve_fd;
 } TCPServer;

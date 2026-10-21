@@ -1,4 +1,5 @@
 #include <unistd.h>
+#include <stdlib.h>
 #include <stddef.h>
 #include <assert.h>
 
@@ -66,8 +67,8 @@ void tcp_server_shutdown(TCPServer *server)
     free(server->epoll_events);
     server->epoll_events = NULL;
 
-    close(server->ep_fd);
-    server->ep_fd = -1;
+    close(server->epoll_fd);
+    server->epoll_fd = -1;
 
     close(server->server_fd);
     server->server_fd = -1;

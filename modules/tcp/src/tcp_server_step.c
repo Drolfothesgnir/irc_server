@@ -60,7 +60,7 @@ TCPError tcp_server_step(TCPServer *server)
     int n_events;
     while (1) {
         n_events = epoll_wait(
-                server->ep_fd,
+                server->epoll_fd,
                 server->epoll_events,
                 server->config.max_epoll_events,
                 timeout

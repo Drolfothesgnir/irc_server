@@ -199,7 +199,7 @@ TCPError tcp_server_init(
     /*
      * OPEN RESERVE FD
      */
-    int sys_err = reopen_reserve_fd(server);
+    int sys_err = open_reserve_fd(server);
     if (sys_err != 0) {
         err = tcp_error_sys_err(
             sys_err,
@@ -221,10 +221,13 @@ TCPError tcp_server_init(
             sys_err,
             TCP_OP_INIT
         );
-        goto cleanup_epoll_events;
+        goto cleanup_reserve_fd;
     }
 
     return tcp_error_no_err();
+
+    cleanup_reserve_fd:
+        close(server->reserve_fd);
 
     cleanup_epoll_events:
         free(server->epoll_events);

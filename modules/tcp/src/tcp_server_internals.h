@@ -317,7 +317,7 @@ TCPError process_write_job(
  *
  * In case of issues a TCPError with TCPConfigErrorContext will be returned.
  */
-TCPError validate_config(const TCPConfig *config);
+TCPError validate_config(const TCPServerConfig *config);
 
 /*
  * establish_epoll_server starts an actual IPv4 TCP server on the

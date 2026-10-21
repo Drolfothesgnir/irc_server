@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <limits.h>
 #include <stdint.h>
+#include <sys/epoll.h>
 
 #include "tcp_server_internals.h"
 #include "tcp_error_internals.h"
@@ -94,6 +95,16 @@ TCPError validate_config(const TCPServerConfig *config)
            TCP_REASON_GT,
            config->max_epoll_events,
            INT_MAX
+        );
+
+    if (config->max_epoll_events >
+        SIZE_MAX / sizeof(struct epoll_event))
+        return tcp_error_config_err(
+           TCP_CONFIG_MAX_EPOLL_EVENTS,
+           TCP_CONFIG_NONE,
+           TCP_REASON_TOTAL_BYTES_GT,
+           config->max_epoll_events,
+           SIZE_MAX
         );
 
     /*

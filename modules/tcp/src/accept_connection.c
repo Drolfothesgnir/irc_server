@@ -133,7 +133,7 @@ AccConnResult accept_connection(TCPServer *server)
     event.data.fd = cfd;
 
     sys_err = epoll_ctl(
-            server->ep_fd,
+            server->epoll_fd,
             EPOLL_CTL_ADD,
             cfd,
             &event

@@ -16,7 +16,7 @@ int enable_epollout(
     event.data.fd = cfd;
 
     if(epoll_ctl(
-                server->ep_fd,
+                server->epoll_fd,
                 EPOLL_CTL_MOD,
                 cfd,
                 &event
@@ -41,7 +41,7 @@ int disable_epollout(
     event.data.fd = cfd;
 
     if(epoll_ctl(
-                server->ep_fd,
+                server->epoll_fd,
                 EPOLL_CTL_MOD,
                 cfd,
                 &event
