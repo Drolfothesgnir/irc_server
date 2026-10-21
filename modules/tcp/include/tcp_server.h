@@ -598,6 +598,21 @@ TCPSendFailureList tcp_server_get_const_send_failures_unchecked(
     const TCPServer *server
 );
 
+/*
+ * tcp_server_shutdown releases all resources owned by
+ * a successfully initialized TCPServer.
+ *
+ * All active client connections are closed and pending
+ * output is discarded.
+ *
+ * Preconditions:
+ *  - server is NULL or points to a successfully
+ *    initialized TCPServer.
+ *  - No other execution context accesses server.
+ *
+ * Calling this function more than once on the same
+ * initialized instance is not supported.
+ */
 void tcp_server_shutdown(
         TCPServer *server
         );

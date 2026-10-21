@@ -16,8 +16,7 @@ TCPError tcp_server_send(
         const unsigned char *data,
         size_t len)
 {
-    if (server == NULL)
-        return tcp_error_null_server(TCP_OP_SEND);
+    assert(server != NULL);
 
     /*
      * Sending zero bytes is a valid no-op.
