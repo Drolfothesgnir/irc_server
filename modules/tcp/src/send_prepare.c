@@ -48,5 +48,5 @@ TCPError send_prepare(
             ba_res
         );
 
-    return tcp_error_no_err();
+    return tcp_error_ok();
 }

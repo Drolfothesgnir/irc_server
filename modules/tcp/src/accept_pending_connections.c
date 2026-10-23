@@ -12,20 +12,20 @@ TCPError accept_pending_connections(TCPServer *server)
     assert(server != NULL);
 
     AccConnResult res;
-    TCPError err = tcp_error_no_err();
+    TCPError err = tcp_error_ok();
 
     while (1) {
         res = accept_connection(server);
 
         switch (res.status) {
             case ACC_CONN_NO_CONN:
-                return tcp_error_no_err();
+                return tcp_error_ok();
 
             case ACC_CONN_OK:
                 continue;
 
             case ACC_CONN_ERR_SYS:
-                err = tcp_error_sys_err(
+                err = tcp_error_sys(
                     server,
                     res.sys_err
                 );
@@ -54,7 +54,7 @@ TCPError accept_pending_connections(TCPServer *server)
 
         int sys_err = drop_pending_connections(server);
         if (sys_err != 0)
-            return tcp_error_sys_err(server, sys_err);
+            return tcp_error_sys(server, sys_err);
 
         return err;
     }

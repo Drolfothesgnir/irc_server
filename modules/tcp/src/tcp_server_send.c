@@ -23,7 +23,7 @@ TCPError tcp_server_send(
      * data may therefore be NULL when len == 0.
      */
     if (len == 0)
-        return tcp_error_no_err();
+        return tcp_error_ok();
 
     if (data == NULL)
         return tcp_error_null_data_err(TCP_OP_SEND);
@@ -77,19 +77,19 @@ TCPError tcp_server_send(
      * transitions from empty -> non-empty.
      */
     if (!was_empty)
-        return tcp_error_no_err();
+        return tcp_error_ok();
 
     int sys_err = enable_epollout(server, cfd);
 
     if (sys_err != 0) {
         drop_client_silent(server, cfd);
 
-        return tcp_error_sys_err(
+        return tcp_error_sys(
             TCP_SUBM_NONE,
             TCP_OP_SEND,
             sys_err
         );
     }
 
-    return tcp_error_no_err();
+    return tcp_error_ok();
 }

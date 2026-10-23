@@ -29,10 +29,11 @@ TCPError tcp_server_send_multiple(
      * data may therefore be NULL when len == 0.
      */
     if (len == 0 || n_fds == 0)
-        return tcp_error_no_err();
+        return tcp_error_ok();
 
-    if (fds == NULL)
-        return tcp_error_null_argument(TCP_OP_SEND_MULTIPLE);
+// TODO: should i create a context for invalid arguments?
+//    if (fds == NULL)
+//        return tcp_error_null_argument(TCP_OP_SEND_MULTIPLE);
 
     if (data == NULL)
         return tcp_error_null_data(TCP_OP_SEND_MULTIPLE);
@@ -103,7 +104,7 @@ TCPError tcp_server_send_multiple(
     size_t n_targets = server->send_targets.len;
 
     if (n_targets == 0)
-        return tcp_error_no_err();
+        return tcp_error_ok();
 
     /*
      * PREPARE
@@ -159,5 +160,5 @@ TCPError tcp_server_send_multiple(
         }
     }
 
-    return tcp_error_no_err();
+    return tcp_error_ok();
 }

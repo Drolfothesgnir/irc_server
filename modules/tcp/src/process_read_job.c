@@ -56,7 +56,7 @@ TCPError process_read_job(
                 ev_desc.event->event_type = TCP_CLIENT_DATA;
             }
 
-            return tcp_error_no_err();
+            return tcp_error_ok();
 
         case READ_BUDGET_EXHAUSTED:
             schedule_read(
@@ -65,17 +65,17 @@ TCPError process_read_job(
                 cfd
             );
             ev_desc.event->event_type = TCP_CLIENT_DATA;
-            return tcp_error_no_err();
+            return tcp_error_ok();
 
         case READ_CLOSED:
             drop_client_silent(server, cfd);
             ev_desc.event->event_type = TCP_CLIENT_CLOSED;
-            return tcp_error_no_err();
+            return tcp_error_ok();
 
         case READ_ERR_CLIENT:
             drop_client_silent(server, cfd);
             ev_desc.event->event_type = TCP_CLIENT_ERR_CONN;
-            return tcp_error_no_err();
+            return tcp_error_ok();
             
         case READ_ERR_SYS:
             tcp_events_free_unchecked(
@@ -83,7 +83,7 @@ TCPError process_read_job(
                 ev_desc.index
             );
 
-            return tcp_error_sys_err(
+            return tcp_error_sys(
                 server,
                 read_res.sys_err
             );
@@ -92,5 +92,5 @@ TCPError process_read_job(
             assert(!"process_read_job: internal invariant violation");
     }
     
-    return tcp_error_no_err();
+    return tcp_error_ok();
 }

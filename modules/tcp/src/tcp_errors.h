@@ -5,7 +5,6 @@
 #include <stdbool.h>
 
 #include "tcp_errors_config.h"
-#include "tcp_errors_message.h"
 
 typedef enum {
     TCP_SUBM_NONE = 0,
@@ -20,6 +19,8 @@ typedef enum {
     TCP_OP_NONE = 0,
     TCP_OP_INIT,
     TCP_OP_SEND,
+    TCP_OP_SEND_MULTIPLE,
+    TCP_OP_SEND_ALL,
     TCP_OP_CLIENT_REGISTRY_ADD
 } TCPOperation;
 
@@ -31,13 +32,14 @@ typedef enum {
     TCP_ERR_ALLOC_FAIL,
     TCP_ERR_SYS,
     TCP_ERR_NULL_DATA,
-    TCP_ERR_INVALID_MESSAGE
+    TCP_ERR_MESSAGE_TOO_LONG,
+    TCP_ERR_CLIENT_NOT_FOUND,
+    TCP_ERR_CLIENT_OUTPUT_OVERFLOW
 } TCPErrorCode;
 
 typedef enum {
     TCP_ERROR_CONTEXT_NONE = 0,
-    TCP_ERROR_CONTEXT_CONFIG,
-    TCP_ERROR_CONTEXT_MESSAGE
+    TCP_ERROR_CONTEXT_CONFIG
     // ...
 } TCPErrorContext;
 
@@ -49,7 +51,6 @@ typedef struct {
 
     union {
         TCPConfigErrorContext config;
-        TCPMessageErrorContext message;
     } context;
 
     int sys_errno;

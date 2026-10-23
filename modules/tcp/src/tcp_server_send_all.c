@@ -16,9 +16,6 @@ TCPError tcp_server_send_all(
         const unsigned char *data,
         size_t len)
 {
-    if (server == NULL)
-        return tcp_error_null_server(TCP_OP_SEND_ALL);
-
     SendFailureReport_clear(&server->send_report);
     SendTargets_clear(&server->send_targets);
 
@@ -29,7 +26,7 @@ TCPError tcp_server_send_all(
      * data may therefore be NULL when len == 0.
      */
     if (len == 0 || n_fds == 0)
-        return tcp_error_no_err();
+        return tcp_error_ok();
 
     if (data == NULL)
         return tcp_error_null_data(TCP_OP_SEND_ALL);
@@ -93,7 +90,7 @@ TCPError tcp_server_send_all(
     size_t n_targets = server->send_targets.len;
 
     if (n_targets == 0)
-        return tcp_error_no_err();
+        return tcp_error_ok();
 
     /*
      * PREPARE
@@ -149,5 +146,5 @@ TCPError tcp_server_send_all(
         }
     }
 
-    return tcp_error_no_err();
+    return tcp_error_ok();
 }

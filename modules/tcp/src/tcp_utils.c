@@ -12,7 +12,7 @@ int open_reserve_fd(TCPServer *server)
 
     int reserve_fd = open("/dev/null", O_RDONLY | O_CLOEXEC);
     if (reserve_fd < 0)
-        return tcp_error_sys_err(server, reserve_fd);
+        return tcp_error_sys(server, reserve_fd);
 
     server->reserve_fd = reserve_fd;
 

@@ -82,7 +82,7 @@ TCPError process_write_job(
 
             int sys_err = errno;
             if (sys_err == EAGAIN || sys_err == EWOULDBLOCK) {
-                return tcp_error_no_err();
+                return tcp_error_ok();
             }
 
             switch (sys_err) {
@@ -101,10 +101,10 @@ TCPError process_write_job(
                             0
                             );
 
-                    return tcp_error_no_err();
+                    return tcp_error_ok();
 
                 case ENOMEM:
-                    return tcp_error_sys_err(server, sys_err);
+                    return tcp_error_sys(server, sys_err);
 
                 case EBADF:
                 case EFAULT:
@@ -121,13 +121,13 @@ TCPError process_write_job(
     if (client->output.bytes_pending == 0) {
         int sys_err = disable_epollout(server, cfd);
         if (sys_err != 0)
-            return tcp_error_sys_err(server, sys_err);
+            return tcp_error_sys(server, sys_err);
 
-        return tcp_error_no_err();
+        return tcp_error_ok();
     }
 
     schedule_write(server, client, cfd);
-    return tcp_error_no_err();
+    return tcp_error_ok();
 }
 
 static void advance_iovec(

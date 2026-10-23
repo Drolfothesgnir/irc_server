@@ -191,7 +191,7 @@ TCPError tcp_server_init(
         config.max_epoll_events * sizeof(*server->epoll_events)
     );
     if (server->epoll_events == NULL) {
-        err = tcp_error_alloc_err(
+        err = tcp_error_alloc(
             TCP_SUBM_NONE,
             TCP_OP_INIT
         );
@@ -203,7 +203,7 @@ TCPError tcp_server_init(
      */
     int sys_err = open_reserve_fd(server);
     if (sys_err != 0) {
-        err = tcp_error_sys_err(
+        err = tcp_error_sys(
             TCP_SUBM_NONE,
             TCP_OP_INIT,
             sys_err
@@ -220,7 +220,7 @@ TCPError tcp_server_init(
         &server->epoll_fd
     );
     if (sys_err != 0) {
-        err = tcp_error_sys_err(
+        err = tcp_error_sys(
             TCP_SUBM_NONE,
             TCP_OP_INIT,
             sys_err
@@ -228,7 +228,7 @@ TCPError tcp_server_init(
         goto cleanup_reserve_fd;
     }
 
-    return tcp_error_no_err();
+    return tcp_error_ok();
 
     cleanup_reserve_fd:
         close(server->reserve_fd);

@@ -69,7 +69,7 @@ TCPError tcp_server_step(TCPServer *server)
         if (n_events < 0) {
             if (errno == EINTR) continue;
 
-            return tcp_error_epoll_err(server, errno);
+            return tcp_error_epoll(server, errno);
         }
 
         break;
@@ -188,5 +188,5 @@ TCPError tcp_server_step(TCPServer *server)
             return err;
     }
 
-    return tcp_error_no_err();
+    return tcp_error_ok();
 }
