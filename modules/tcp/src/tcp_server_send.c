@@ -26,7 +26,7 @@ TCPError tcp_server_send(
         return tcp_error_no_err();
 
     if (data == NULL)
-        return tcp_error_null_data(TCP_OP_SEND);
+        return tcp_error_null_data_err(TCP_OP_SEND);
 
     /*
      * preventing output overflow
@@ -84,7 +84,11 @@ TCPError tcp_server_send(
     if (sys_err != 0) {
         drop_client_silent(server, cfd);
 
-        return tcp_error_sys_err(server, TCP_OP_SEND, sys_err);
+        return tcp_error_sys_err(
+            TCP_SUBM_NONE,
+            TCP_OP_SEND,
+            sys_err
+        );
     }
 
     return tcp_error_no_err();

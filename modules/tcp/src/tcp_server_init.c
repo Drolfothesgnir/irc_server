@@ -191,8 +191,10 @@ TCPError tcp_server_init(
         config.max_epoll_events * sizeof(*server->epoll_events)
     );
     if (server->epoll_events == NULL) {
-        // different name maybe?
-        err = tcp_error_alloc(TCP_OP_INIT);
+        err = tcp_error_alloc_err(
+            TCP_SUBM_NONE,
+            TCP_OP_INIT
+        );
         goto cleanup_send_targets;
     }
 
@@ -202,8 +204,9 @@ TCPError tcp_server_init(
     int sys_err = open_reserve_fd(server);
     if (sys_err != 0) {
         err = tcp_error_sys_err(
-            sys_err,
-            TCP_OP_INIT
+            TCP_SUBM_NONE,
+            TCP_OP_INIT,
+            sys_err
         );
         goto cleanup_epoll_events;
     }
@@ -218,8 +221,9 @@ TCPError tcp_server_init(
     );
     if (sys_err != 0) {
         err = tcp_error_sys_err(
-            sys_err,
-            TCP_OP_INIT
+            TCP_SUBM_NONE,
+            TCP_OP_INIT,
+            sys_err
         );
         goto cleanup_reserve_fd;
     }

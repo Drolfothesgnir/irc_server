@@ -30,7 +30,7 @@ TCPError validate_config(const TCPServerConfig *config)
         return tcp_error_config_err(
             TCP_CONFIG_MAX_PENDING_BYTES_PER_CLIENT,
             TCP_CONFIG_NONE,
-            TCP_REASON_ZERO_VALUE,
+            TCP_CONFIG_REASON_ZERO_VALUE,
             0, 0
         );
 
@@ -41,7 +41,7 @@ TCPError validate_config(const TCPServerConfig *config)
         return tcp_error_config_err(
             TCP_CONFIG_MAX_MESSAGE_SIZE,
             TCP_CONFIG_NONE,
-            TCP_REASON_ZERO_VALUE,
+            TCP_CONFIG_REASON_ZERO_VALUE,
             0, 0
         );
 
@@ -50,7 +50,7 @@ TCPError validate_config(const TCPServerConfig *config)
         return tcp_error_config_err(
             TCP_CONFIG_MAX_MESSAGE_SIZE,
             TCP_CONFIG_MAX_PENDING_BYTES_PER_CLIENT,
-            TCP_REASON_GT,
+            TCP_CONFIG_REASON_GT,
             config->max_message_size,
             config->max_pending_bytes_per_client
         );
@@ -62,7 +62,7 @@ TCPError validate_config(const TCPServerConfig *config)
         return tcp_error_config_err(
             TCP_CONFIG_MAX_SEND_BYTES_PER_CLIENT_PER_STEP,
             TCP_CONFIG_NONE,
-            TCP_REASON_ZERO_VALUE,
+            TCP_CONFIG_REASON_ZERO_VALUE,
             0, 0
         );
         
@@ -73,7 +73,7 @@ TCPError validate_config(const TCPServerConfig *config)
         return tcp_error_config_err(
             TCP_CONFIG_MAX_READ_BYTES_PER_CLIENT_PER_STEP,
             TCP_CONFIG_NONE,
-            TCP_REASON_ZERO_VALUE,
+            TCP_CONFIG_REASON_ZERO_VALUE,
             0, 0
         );
 
@@ -84,7 +84,7 @@ TCPError validate_config(const TCPServerConfig *config)
         return tcp_error_config_err(
             TCP_CONFIG_MAX_EPOLL_EVENTS,
             TCP_CONFIG_NONE,
-            TCP_REASON_ZERO_VALUE,
+            TCP_CONFIG_REASON_ZERO_VALUE,
             0, 0
         );
 
@@ -92,7 +92,7 @@ TCPError validate_config(const TCPServerConfig *config)
         return tcp_error_config_err(
            TCP_CONFIG_MAX_EPOLL_EVENTS,
            TCP_CONFIG_NONE,
-           TCP_REASON_GT,
+           TCP_CONFIG_REASON_GT,
            config->max_epoll_events,
            INT_MAX
         );
@@ -102,7 +102,7 @@ TCPError validate_config(const TCPServerConfig *config)
         return tcp_error_config_err(
            TCP_CONFIG_MAX_EPOLL_EVENTS,
            TCP_CONFIG_NONE,
-           TCP_REASON_TOTAL_BYTES_GT,
+           TCP_CONFIG_REASON_TOTAL_BYTES_GT,
            config->max_epoll_events,
            SIZE_MAX
         );
@@ -114,7 +114,7 @@ TCPError validate_config(const TCPServerConfig *config)
         return tcp_error_config_err(
             TCP_CONFIG_PORT,
             TCP_CONFIG_NONE,
-            TCP_REASON_NEGATIVE,
+            TCP_CONFIG_REASON_NEGATIVE,
             0, 0
         );
 
@@ -122,7 +122,7 @@ TCPError validate_config(const TCPServerConfig *config)
         return tcp_error_config_err(
             TCP_CONFIG_PORT,
             TCP_CONFIG_NONE,
-            TCP_REASON_GT,
+            TCP_CONFIG_REASON_GT,
             config->port,
             UINT16_MAX
         );

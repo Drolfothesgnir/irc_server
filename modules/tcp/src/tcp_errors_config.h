@@ -12,9 +12,9 @@ typedef enum {
 } TCPConfigField;
 
 typedef enum {
-    TCP_REASON_ZERO_VALUE = 0,
-    TCP_REASON_GT,
-    TCP_REASON_NEGATIVE
+    TCP_CONFIG_REASON_ZERO_VALUE = 0,
+    TCP_CONFIG_REASON_GT,
+    TCP_CONFIG_REASON_NEGATIVE
 } TCPConfigReason;
 
 typedef struct {
