@@ -1,5 +1,6 @@
 #include <stddef.h>
 #include <stdbool.h>
+#include <assert.h>
 
 #include "tcp_server.h"
 #include "tcp_server_internals.h"
@@ -16,6 +17,8 @@ TCPError tcp_server_send_all(
         const unsigned char *data,
         size_t len)
 {
+    assert(server != NULL);
+
     SendFailureReport_clear(&server->send_report);
     SendTargets_clear(&server->send_targets);
 
@@ -28,8 +31,7 @@ TCPError tcp_server_send_all(
     if (len == 0 || n_fds == 0)
         return tcp_error_ok();
 
-    if (data == NULL)
-        return tcp_error_null_data(TCP_OP_SEND_ALL);
+    assert(data != NULL);
 
     if (len > server->config.max_message_size)
         return tcp_error_message_too_long(TCP_OP_SEND_ALL);

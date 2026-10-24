@@ -45,12 +45,6 @@ TCPError tcp_error_sys(
 );
 
 /*
- * tcp_error_null_data describes an error which occures when NULL is passed to
- * one of send methods.
- */
-TCPError tcp_error_null_data_err(TCPOperation operation);
-
-/*
  * tcp_error_message_too_long describes an error which occures when the send data
  * provided to one of send methods is longer than allowed.
  */

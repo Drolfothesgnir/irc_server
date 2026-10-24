@@ -25,8 +25,7 @@ TCPError tcp_server_send(
     if (len == 0)
         return tcp_error_ok();
 
-    if (data == NULL)
-        return tcp_error_null_data_err(TCP_OP_SEND);
+    assert(data != NULL);
 
     /*
      * preventing output overflow

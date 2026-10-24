@@ -67,16 +67,6 @@ TCPError tcp_error_sys(
     };
 }
 
-TCPError tcp_error_null_data(
-    TCPOperation operation
-)
-{
-    return top_level_op(
-        operation,
-        TCP_ERR_NULL_DATA
-    );
-}
-
 TCPError tcp_error_message_too_long(
     TCPOperation operation
 )

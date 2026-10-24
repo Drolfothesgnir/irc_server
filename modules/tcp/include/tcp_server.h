@@ -329,6 +329,7 @@ typedef struct {
      *
      * The value must be greater than 0.
      * The value must be less than or equal to INT_MAX.
+     * Total size of the allocated events must not be greater than SIZE_MAX.
      *
      * Default value is 512 events.
      */

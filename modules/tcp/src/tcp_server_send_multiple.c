@@ -1,5 +1,6 @@
 #include <stddef.h>
 #include <stdbool.h>
+#include <assert.h>
 
 #include "tcp_server.h"
 #include "tcp_server_internals.h"
@@ -18,8 +19,7 @@ TCPError tcp_server_send_multiple(
         const unsigned char *data,
         size_t len)
 {
-    if (server == NULL)
-        return tcp_error_null_server(TCP_OP_SEND_MULTIPLE);
+    assert(server != NULL);
 
     SendFailureReport_clear(&server->send_report);
     SendTargets_clear(&server->send_targets);
@@ -31,12 +31,8 @@ TCPError tcp_server_send_multiple(
     if (len == 0 || n_fds == 0)
         return tcp_error_ok();
 
-// TODO: should i create a context for invalid arguments?
-//    if (fds == NULL)
-//        return tcp_error_null_argument(TCP_OP_SEND_MULTIPLE);
-
-    if (data == NULL)
-        return tcp_error_null_data(TCP_OP_SEND_MULTIPLE);
+    assert(fds != NULL);
+    assert(data != NULL);
 
     if (len > server->config.max_message_size)
         return tcp_error_message_too_long(TCP_OP_SEND_MULTIPLE);
