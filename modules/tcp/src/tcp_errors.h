@@ -21,6 +21,7 @@ typedef enum {
     TCP_OP_SEND,
     TCP_OP_SEND_MULTIPLE,
     TCP_OP_SEND_ALL,
+    TCP_OP_STEP,
     TCP_OP_CLIENT_REGISTRY_ADD
 } TCPOperation;
 

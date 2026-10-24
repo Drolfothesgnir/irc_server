@@ -312,6 +312,26 @@ TCPError process_write_job(
 );
 
 /*
+ * schedule_read puts client's FD into the server's internal read queue
+ * and updates their job_status.
+ */
+void schedule_read(
+    TCPServer *server,
+    ClientData *client,
+    int cfd
+);
+
+/*
+ * schedule_write puts client's FD into the server's internal write queue
+ * and updates their job_status.
+ */
+void schedule_write(
+    TCPServer *server,
+    ClientData *client,
+    int cfd
+);
+
+/*
  * validate_config checks if config's fields, which are not related to any 
  * particular server module, like max_message_size, for example, are consistent.
  *

@@ -104,7 +104,11 @@ TCPError process_write_job(
                     return tcp_error_ok();
 
                 case ENOMEM:
-                    return tcp_error_sys(server, sys_err);
+                    return tcp_error_sys(
+                        TCP_SUBM_NONE,
+                        TCP_OP_STEP,
+                        sys_err
+                    );
 
                 case EBADF:
                 case EFAULT:
@@ -121,7 +125,11 @@ TCPError process_write_job(
     if (client->output.bytes_pending == 0) {
         int sys_err = disable_epollout(server, cfd);
         if (sys_err != 0)
-            return tcp_error_sys(server, sys_err);
+            return tcp_error_sys(
+                TCP_SUBM_NONE,
+                TCP_OP_STEP,
+                sys_err
+            );
 
         return tcp_error_ok();
     }

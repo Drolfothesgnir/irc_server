@@ -12,8 +12,7 @@ TCPError send_prepare(
     size_t data_len,
     TCPOperation op)
 {
-    // i believe i don't need assertions inside this function since
-    // it's for internal use only
+    assert(server != NULL);
 
     RefPoolResult rp_res = ref_pool_ensure_available(
         &server->ref_pool,

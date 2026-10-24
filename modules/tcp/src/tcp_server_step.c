@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <sys/epoll.h>
 #include <errno.h>
 #include <limits.h>
@@ -30,16 +31,16 @@ TCPError tcp_server_step(TCPServer *server)
      * If it will be a problem, I'll need to develop some other way.
      */
     ListResult io_res = io_queue_ensure_available(
-        &server->read_queue,
-        additional
-    );
+            &server->read_queue,
+            additional
+            );
     if (io_res != LIST_OK)
         return tcp_error_read_queue_err(server, io_res);
 
     io_res = io_queue_ensure_available(
-        &server->write_queue,
-        additional
-    );
+            &server->write_queue,
+            additional
+            );
     if (io_res != LIST_OK)
         return tcp_error_write_queue_err(server, io_res);
 
@@ -69,7 +70,11 @@ TCPError tcp_server_step(TCPServer *server)
         if (n_events < 0) {
             if (errno == EINTR) continue;
 
-            return tcp_error_epoll(server, errno);
+            return tcp_error_sys(
+                    TCP_SUBM_NONE,
+                    TCP_OP_STEP, 
+                    errno
+                    );
         }
 
         break;
@@ -96,7 +101,15 @@ TCPError tcp_server_step(TCPServer *server)
             continue;
 
         if (mask & EPOLLERR) {
-            disconnect_client_err(server, client, fd);
+            drop_client_silent(server, cfd);
+
+            tcp_events_push_unchecked(
+                    &server->events,
+                    cfd,
+                    TCP_CLIENT_ERR_CONN,
+                    NULL,
+                    0
+                    );
             continue; 
         }
 
@@ -108,8 +121,8 @@ TCPError tcp_server_step(TCPServer *server)
             schedule_read(server, client, fd);
             continue;
         }
-            
-        if (mask & (EPOLLIN | EPOLLRDHUP)
+
+        if (mask & (EPOLLIN | EPOLLRDHUP))
             schedule_read(server, client, fd);
 
         if (mask & EPOLLOUT)
@@ -123,7 +136,7 @@ TCPError tcp_server_step(TCPServer *server)
     ClientData *client;
 
     assert(n_reads <
-        (SIZE_MAX / server->config.max_read_bytes_per_client_per_step));
+            (SIZE_MAX / server->config.max_read_bytes_per_client_per_step));
 
     /*
      * In worst case scenario each epoll event corresponds
@@ -132,10 +145,10 @@ TCPError tcp_server_step(TCPServer *server)
      * number of readable bytes.
      */
     TCPEventsResult tcpev_res = tcp_events_ensure_available(
-        &server->events,
-        n_reads,
-        n_reads * server->config.max_read_bytes_per_client_per_step
-    );
+            &server->events,
+            n_reads,
+            n_reads * server->config.max_read_bytes_per_client_per_step
+            );
     if (tcpev_res != TCP_EVENTS_OK)
         return tcp_error_tcp_events_err(server, tcpev_res);
 
@@ -147,6 +160,7 @@ TCPError tcp_server_step(TCPServer *server)
         if (client == NULL)
             continue;
 
+        // TODO: when client's generation gets incremented?
         if (client->job_status.generation != job.generation)
             continue;
 
@@ -158,16 +172,16 @@ TCPError tcp_server_step(TCPServer *server)
     }
 
     assert(n_writes <
-        (SIZE_MAX / server->config.max_write_bytes_per_client_per_step));
+            (SIZE_MAX / server->config.max_write_bytes_per_client_per_step));
 
     /*
      * In worst case scenario each attempt to write to a client
      * will produce an error which will have its own event.
      */
     tcpev_res = tcp_events_ensure_slots_available(
-        &server->events,
-        n_writes
-    );
+            &server->events,
+            n_writes
+            );
     if (tcpev_res != TCP_EVENTS_OK)
         return tcp_error_tcp_events_err(server, tcpev_res);
 

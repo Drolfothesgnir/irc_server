@@ -84,7 +84,8 @@ TCPError process_read_job(
             );
 
             return tcp_error_sys(
-                server,
+                TCP_SUBM_NONE,
+                TCP_OP_STEP,
                 read_res.sys_err
             );
 

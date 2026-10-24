@@ -26,7 +26,8 @@ TCPError accept_pending_connections(TCPServer *server)
 
             case ACC_CONN_ERR_SYS:
                 err = tcp_error_sys(
-                    server,
+                    TCP_SUBM_NONE,
+                    TCP_OP_STEP,
                     res.sys_err
                 );
                 break;
@@ -48,13 +49,17 @@ TCPError accept_pending_connections(TCPServer *server)
             case ACC_CONN_ERR_INTERNAL:
             default:
                 assert(!"accept_connection(): internal invariant failure");
-                err = tcp_error_internal(server);
+                // err = tcp_error_internal(server);
                 break;
         }
 
         int sys_err = drop_pending_connections(server);
         if (sys_err != 0)
-            return tcp_error_sys(server, sys_err);
+            return tcp_error_sys(
+                TCP_SUBM_NONE,
+                TCP_OP_STEP,
+                sys_err
+            );
 
         return err;
     }

@@ -16,6 +16,7 @@ TCPError tcp_server_init(
 )
 {
     if (server == NULL)
+        // TODO: what to do with null args?
         return tcp_error_null_arg(TCP_OP_INIT);
 
     TCPError err;

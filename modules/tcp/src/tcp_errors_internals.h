@@ -35,10 +35,10 @@ TCPError tcp_error_alloc_err(
 );
 
 /*
- * tcp_error_sys_err describes a system error inside the provided`module` and
+ * tcp_error_sys describes a system error inside the provided`module` and
  * `operation`.
  */
-TCPError tcp_error_sys_err(
+TCPError tcp_error_sys(
     TCPSubmodule submodule,
     TCPOperation operation,
     int sys_err
