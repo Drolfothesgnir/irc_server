@@ -7,8 +7,11 @@ MODULE_SRCS :=
 INC_DIRS := -Iinclude
 TEST_BINS :=
 
-# FIX 1: Updated the path to match your folder tree (removed "osr", added "stream_distributor")
 include modules/tcp/modules/stream_distributor/modules/address_queue/module.mk
+
+INC_DIRS += -Imodules/typed_storage/include
+
+TEST_BINS += modules/typed_storage/tests/test_typed_storage.out
 
 MODULE_OBJS := $(MODULE_SRCS:.c=.o)
 
@@ -21,14 +24,16 @@ test: $(TEST_BINS)
 		./$$t || exit 1; \
 	done
 
-# FIX 2: Fixed indentation here
 %.o: %.c
 	$(CC) $(CFLAGS) $(DEPFLAGS) $(INC_DIRS) -c $< -o $@
 
-# FIX 3: Changed .c to .d for dependency inclusion
 -include $(MODULE_SRCS:.c=.d)
 -include src/main.d
 
 clean:
-# FIX 4: Added TAB and fixed the find command (needs -o for "OR")
 	rm -f app.out $(TEST_BINS) `find . -name "*.o" -o -name "*.d"`
+
+modules/typed_storage/tests/test_typed_storage.out: modules/typed_storage/tests/test_typed_storage.o
+	$(CC) $^ $(LDFLAGS) -o $@
+
+.PHONY: test clean
