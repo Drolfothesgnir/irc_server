@@ -7,9 +7,11 @@ MODULE_SRCS :=
 INC_DIRS := -Iinclude
 TEST_BINS :=
 
+# should i use this syntax evverywhere
 include modules/tcp/modules/stream_distributor/modules/address_queue/module.mk
 
 INC_DIRS += -Imodules/typed_storage/include
+INC_DIRS += -Itests/support
 
 TEST_BINS += modules/typed_storage/tests/test_typed_storage.out
 
