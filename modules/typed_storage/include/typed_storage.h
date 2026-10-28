@@ -21,6 +21,48 @@ typedef struct {                                                        \
     size_t max_capacity;                                                \
 } Name;                                                                 \
                                                                         \
+/*                                                                      \
+ * Name##_init allocates memory for the storage and sets its capacity   \
+ * and max capacity.                                                    \
+ * If the function was called with proper arguments but                 \
+ * initial_capacity equal to 0, the storage's data will not be          \
+ * allocated initially and can be allocated lazily, using               \
+ * Name##_ensure_capacity.                                              \
+ *                                                                      \
+ * Preconditions:                                                       \
+ *  - storage is not NULL.                                              \
+ *                                                                      \
+ * Returns (in descending priority):                                    \
+ *  - If initial_capacity is greater than max_capacity,                 \
+ *    STORAGE_INVALID_BOUNDS will be returned.                          \
+ *                                                                      \
+ *  - If max_capacity * sizeof(Type), that is, the maximum size of the  \
+ *    data in bytes is greater than SIZE_MAX,                           \
+ *    STORAGE_INVALID_BOUNDS will be returned.                          \
+ *                                                                      \
+ *  - If initial_capacity is 0, STORAGE_OK will be returned.            \
+ *                                                                      \
+ *  - If memory allocation fails, STORAGE_ALLOC_FAILED will be          \
+ *    returned.                                                         \
+ *                                                                      \
+ *  - If memory allocation succeeds, STORAGE_OK will be returned.       \
+ *                                                                      \
+ * Postconditions:                                                      \
+ *  - If STORAGE_INVALID_BOUNDS or STORAGE_ALLOC_FAILED were returned   \
+ *    storage.data will be NULL and both storage.capacity and           \
+ *    storage.max_capacity will equal 0.                                \
+ *                                                                      \
+ *  - If STORAGE_OK was returned and initial_capacity is 0,             \
+ *    storage.data will be NULL, storage.capacity will equal 0 and      \
+ *    storage.max_capacity will equal max_capacity.                     \
+ *                                                                      \
+ *  - If STORAGE_OK was returned and initial_capacity is greater than   \
+ *    0, storage.data will be a valid pointer pointing to an array of   \
+ *    uninitialized Type##s. The size of the array will be equal to     \
+ *    initial_capacity. storage.capacity will be equal to               \
+ *    initial_capacity and storage.max_capacity will be equal to        \
+ *    max_capacity.
+ */                                                                     \
 StorageResult Name##_init(                                              \
     Name *storage,                                                      \
     size_t initial_capacity,                                            \
@@ -74,16 +116,17 @@ Name##_init(                                                            \
     if (max_capacity > SIZE_MAX / sizeof(Type))                         \
         return STORAGE_INVALID_BOUNDS;                                  \
                                                                         \
-    storage->max_capacity = max_capacity;                               \
-                                                                        \
-    if (initial_capacity == 0)                                          \
+    if (initial_capacity == 0) {                                        \
+        storage->max_capacity = max_capacity;                           \
         return STORAGE_OK;                                              \
+    }                                                                   \
                                                                         \
     storage->data = malloc(initial_capacity * sizeof(Type));            \
     if (storage->data == NULL)                                          \
         return STORAGE_ALLOC_FAILED;                                    \
                                                                         \
     storage->capacity = initial_capacity;                               \
+    storage->max_capacity = max_capacity;                               \
                                                                         \
     return STORAGE_OK;                                                  \
 }                                                                       \
