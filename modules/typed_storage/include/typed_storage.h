@@ -30,14 +30,19 @@ typedef struct {                                                        \
  * Name##_ensure_capacity.                                              \
  *                                                                      \
  * Preconditions:                                                       \
- *  - storage is not NULL.                                              \
+ *  - storage points to a valid, writable Name object.                  \
+ *                                                                      \
+ *  - storage must not currently be in an initialized state.            \
+ *    It must either:                                                   \
+ *      - never have been initialized.                                  \
+ *      - have been destroyed after initialization.                     \
+ *      - have been left reset after a failed init.                     \
  *                                                                      \
  * Returns (in descending priority):                                    \
  *  - If initial_capacity is greater than max_capacity,                 \
  *    STORAGE_INVALID_BOUNDS will be returned.                          \
  *                                                                      \
- *  - If max_capacity * sizeof(Type), that is, the maximum size of the  \
- *    data in bytes is greater than SIZE_MAX,                           \
+ *  - If max_capacity is greater than SIZE_MAX / sizeof(Type)           \
  *    STORAGE_INVALID_BOUNDS will be returned.                          \
  *                                                                      \
  *  - If initial_capacity is 0, STORAGE_OK will be returned.            \
@@ -61,7 +66,7 @@ typedef struct {                                                        \
  *    uninitialized Type##s. The size of the array will be equal to     \
  *    initial_capacity. storage.capacity will be equal to               \
  *    initial_capacity and storage.max_capacity will be equal to        \
- *    max_capacity.
+ *    max_capacity.                                                     \
  */                                                                     \
 StorageResult Name##_init(                                              \
     Name *storage,                                                      \
@@ -69,6 +74,30 @@ StorageResult Name##_init(                                              \
     size_t max_capacity                                                 \
 );                                                                      \
                                                                         \
+/*                                                                      \
+ * Name##_destroy frees memory allocated for storage and sets its       \
+ * fields to zero values.                                               \
+ * The operation is idempotent.                                         \
+ *                                                                      \
+ * Preconditions:                                                       \
+ *  - storage must point to either:                                     \
+ *      - writable Name object with storage.data pointing to a valid    \
+ *        allocated memory.                                             \
+ *                                                                      \
+ *      - writable Name object with storage.data equal to NULL.         \
+ *                                                                      \
+ * Postconditions:                                                      \
+ *  - If storage.data points to a valid allocated memory, the memory    \
+ *    will be freed and storage.data will be set to NULL.               \
+ *                                                                      \
+ *  - If storage.data is equal NULL it will remain like this.           \
+ *                                                                      \
+ *  - If storage.data is not a result of the malloc/calloc/realloc,     \
+ *    that is, is not a pointer to an allocated memory the behavior     \
+ *    will be undefined.                                                \
+ *                                                                      \
+ *  - Both storage.capacity and storage.max_capacity will be set to 0   \
+ */                                                                     \
 void Name##_destroy(Name *storage);                                     \
                                                                         \
 StorageResult Name##_ensure_capacity(                                   \
