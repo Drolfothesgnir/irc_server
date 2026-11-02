@@ -15,6 +15,24 @@ typedef enum {
 
 
 #define DECLARE_TYPED_STORAGE(Name, Type)                               \
+/*                                                                      \
+ * INVARIANT:                                                           \
+ *  - capacity <= max_capacity.                                         \
+ *                                                                      \
+ *  - (data == NULL) == (capacity == 0).                                \
+ *                                                                      \
+ *  - max_capacity <= SIZE_MAX / sizeof(Type).                          \
+ *                                                                      \
+ *  - If capacity > 0:                                                  \
+ *      - data points to the beginning of a live allocation of at       \
+ *        least `capacity` Type items.                                  \
+ *                                                                      \
+ *      - Items in [0, capacity) are not neccessarily initialized.      \
+ *                                                                      \
+ *      - Items in [0, capacity) are writable.                          \
+ *                                                                      \
+ *      - This Name exclusively owns the allocation.                    \
+ */                                                                     \
 typedef struct {                                                        \
     Type *data;                                                         \
     size_t capacity;                                                    \
@@ -22,51 +40,42 @@ typedef struct {                                                        \
 } Name;                                                                 \
                                                                         \
 /*                                                                      \
- * Name##_init allocates memory for the storage and sets its capacity   \
- * and max capacity.                                                    \
- * If the function was called with proper arguments but                 \
- * initial_capacity equal to 0, the storage's data will not be          \
- * allocated initially and can be allocated lazily, using               \
- * Name##_ensure_capacity.                                              \
+ * PRE:                                                                 \
+ *  - storage must point to a writable Name object.                     \
  *                                                                      \
- * Preconditions:                                                       \
- *  - storage points to a valid, writable Name object.                  \
+ *  - storage->data == NULL.                                            \
  *                                                                      \
- *  - storage must not currently be in an initialized state.            \
- *    It must either:                                                   \
- *      - never have been initialized.                                  \
- *      - have been destroyed after initialization.                     \
- *      - have been left reset after a failed init.                     \
+ *  - storage->capacity == 0.                                           \
  *                                                                      \
- * Returns (in descending priority):                                    \
- *  - If initial_capacity is greater than max_capacity,                 \
- *    STORAGE_INVALID_BOUNDS will be returned.                          \
+ *  - storage->max_capacity == 0.                                       \
  *                                                                      \
- *  - If max_capacity is greater than SIZE_MAX / sizeof(Type)           \
- *    STORAGE_INVALID_BOUNDS will be returned.                          \
+ *  - initial_capacity < max_capacity.                                  \
  *                                                                      \
- *  - If initial_capacity is 0, STORAGE_OK will be returned.            \
+ *  - max_capacity <= SIZE_MAX / sizeof(Type).                          \
  *                                                                      \
- *  - If memory allocation fails, STORAGE_ALLOC_FAILED will be          \
- *    returned.                                                         \
+ * POST (STORAGE_OK):                                                   \
+ *  - Name invariants hold.                                             \
  *                                                                      \
- *  - If memory allocation succeeds, STORAGE_OK will be returned.       \
+ *  - storage->max_capacity == max_capacity.                            \
  *                                                                      \
- * Postconditions:                                                      \
- *  - If STORAGE_INVALID_BOUNDS or STORAGE_ALLOC_FAILED were returned   \
- *    storage.data will be NULL and both storage.capacity and           \
- *    storage.max_capacity will equal 0.                                \
+ *  - storage->capacity == initial_capacity.                            \
  *                                                                      \
- *  - If STORAGE_OK was returned and initial_capacity is 0,             \
- *    storage.data will be NULL, storage.capacity will equal 0 and      \
- *    storage.max_capacity will equal max_capacity.                     \
+ *  - If initial_capacity == 0:                                         \
+ *      - storage->data == NULL.                                        \
  *                                                                      \
- *  - If STORAGE_OK was returned and initial_capacity is greater than   \
- *    0, storage.data will be a valid pointer pointing to an array of   \
- *    uninitialized Type##s. The size of the array will be equal to     \
- *    initial_capacity. storage.capacity will be equal to               \
- *    initial_capacity and storage.max_capacity will be equal to        \
- *    max_capacity.                                                     \
+ *  - If initial_capacity > 0:                                          \
+ *      - storage->data != NULL and is correct according to the         \
+ *        invariant.                                                    \
+ *                                                                      \
+ * POST (STORAGE_ALLOC_FAILED):                                         \
+ *  - storage remain completely unchanged.                              \
+ *                                                                      \
+ * RESULT:                                                              \
+ *  - If memory allocation fails:                                       \
+ *      returns STORAGE_ALLOC_FAILED.                                   \
+ *                                                                      \
+ *  - Otherwise:                                                        \
+ *      returns STORAGE_OK.                                             \
  */                                                                     \
 StorageResult Name##_init(                                              \
     Name *storage,                                                      \
@@ -74,30 +83,6 @@ StorageResult Name##_init(                                              \
     size_t max_capacity                                                 \
 );                                                                      \
                                                                         \
-/*                                                                      \
- * Name##_destroy frees memory allocated for storage and sets its       \
- * fields to zero values.                                               \
- * The operation is idempotent.                                         \
- *                                                                      \
- * Preconditions:                                                       \
- *  - storage must point to either:                                     \
- *      - writable Name object with storage.data pointing to a valid    \
- *        allocated memory.                                             \
- *                                                                      \
- *      - writable Name object with storage.data equal to NULL.         \
- *                                                                      \
- * Postconditions:                                                      \
- *  - If storage.data points to a valid allocated memory, the memory    \
- *    will be freed and storage.data will be set to NULL.               \
- *                                                                      \
- *  - If storage.data is equal NULL it will remain like this.           \
- *                                                                      \
- *  - If storage.data is not a result of the malloc/calloc/realloc,     \
- *    that is, is not a pointer to an allocated memory the behavior     \
- *    will be undefined.                                                \
- *                                                                      \
- *  - Both storage.capacity and storage.max_capacity will be set to 0   \
- */                                                                     \
 void Name##_destroy(Name *storage);                                     \
                                                                         \
 StorageResult Name##_ensure_capacity(                                   \
