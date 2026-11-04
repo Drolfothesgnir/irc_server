@@ -24,8 +24,8 @@ typedef enum {
  *  - max_capacity <= SIZE_MAX / sizeof(Type).                          \
  *                                                                      \
  *  - If capacity > 0:                                                  \
- *      - data points to the beginning of a live allocation of at       \
- *        least `capacity` Type items.                                  \
+ *      - data points to the beginning of a live, free-compatible       \
+ *        lallocation of at east `capacity` Type items.                 \
  *                                                                      \
  *      - Items in [0, capacity) are not neccessarily initialized.      \
  *                                                                      \
@@ -41,17 +41,13 @@ typedef struct {                                                        \
                                                                         \
 /*                                                                      \
  * PRE:                                                                 \
- *  - storage must point to a writable Name object.                     \
+ *  - storage must point to a readable, writable Name object.           \
  *                                                                      \
  *  - storage->data == NULL.                                            \
  *                                                                      \
  *  - storage->capacity == 0.                                           \
  *                                                                      \
  *  - storage->max_capacity == 0.                                       \
- *                                                                      \
- *  - initial_capacity < max_capacity.                                  \
- *                                                                      \
- *  - max_capacity <= SIZE_MAX / sizeof(Type).                          \
  *                                                                      \
  * POST (STORAGE_OK):                                                   \
  *  - Name invariants hold.                                             \
@@ -68,9 +64,16 @@ typedef struct {                                                        \
  *        invariant.                                                    \
  *                                                                      \
  * POST (STORAGE_ALLOC_FAILED):                                         \
- *  - storage remain completely unchanged.                              \
+ * POST (STORAGE_INVALID_BOUNDS):                                       \
+ *  - storage remain unchanged.                                         \
  *                                                                      \
- * RESULT:                                                              \
+ * RESULT (in priority order):                                          \
+ *  - If initial_capacity > max_capacity:                               \
+ *      returns STORAGE_INVALID_BOUNDS.                                 \
+ *                                                                      \
+ *  - If max_capacity > SIZE_MAX / sizeof(Type):                        \
+ *      returns STORAGE_INVALID_BOUNDS.                                 \
+ *                                                                      \
  *  - If memory allocation fails:                                       \
  *      returns STORAGE_ALLOC_FAILED.                                   \
  *                                                                      \
@@ -83,6 +86,26 @@ StorageResult Name##_init(                                              \
     size_t max_capacity                                                 \
 );                                                                      \
                                                                         \
+/*                                                                      \
+ * The operation is idempotent.                                         \
+ *                                                                      \
+ * PRE:                                                                 \
+ *  - storage is readable, writable Name object, whose invariants       \
+ *    hold.                                                             \
+ *                                                                      \
+ * POST:                                                                \
+ *  - Name invariants hold.                                             \
+ *                                                                      \
+ *  - storage->capacity == 0.                                           \
+ *                                                                      \
+ *  - storage->max_capacity == 0.                                       \
+ *                                                                      \
+ *  - If old(storage->data) != NULL:                                    \
+ *      - the owned allocation is freed.                                \
+ *                                                                      \
+ *      - all previosly obtained pointers into that allocation          \
+ *        are invalidated.                                              \
+ */                                                                     \
 void Name##_destroy(Name *storage);                                     \
                                                                         \
 StorageResult Name##_ensure_capacity(                                   \
@@ -119,10 +142,9 @@ Name##_init(                                                            \
 )                                                                       \
 {                                                                       \
     assert(storage != NULL);                                            \
-                                                                        \
-    storage->data = NULL;                                               \
-    storage->capacity = 0;                                              \
-    storage->max_capacity = 0;                                          \
+    assert(storage->data == NULL);                                      \
+    assert(storage->capacity == 0);                                     \
+    assert(storage->max_capacity == 0);                                 \
                                                                         \
     if (initial_capacity > max_capacity)                                \
         return STORAGE_INVALID_BOUNDS;                                  \
@@ -135,10 +157,11 @@ Name##_init(                                                            \
         return STORAGE_OK;                                              \
     }                                                                   \
                                                                         \
-    storage->data = malloc(initial_capacity * sizeof(Type));            \
-    if (storage->data == NULL)                                          \
+    Type *new_data = malloc(initial_capacity * sizeof(Type));           \
+    if (new_data == NULL)                                               \
         return STORAGE_ALLOC_FAILED;                                    \
                                                                         \
+    storage->data = new_data;                                           \
     storage->capacity = initial_capacity;                               \
     storage->max_capacity = max_capacity;                               \
                                                                         \
