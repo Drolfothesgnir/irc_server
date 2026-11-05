@@ -108,6 +108,48 @@ StorageResult Name##_init(                                              \
  */                                                                     \
 void Name##_destroy(Name *storage);                                     \
                                                                         \
+/*                                                                      \
+ * PRE:                                                                 \
+ *  - storage is readable, writable Name object, whose invariants       \
+ *    hold.                                                             \
+ *                                                                      \
+ * POST (STORAGE_OK):                                                   \
+ *  - Name invariants hold.                                             \
+ *                                                                      \
+ *  - storage->capacity >= required_capacity.                           \
+ *                                                                      \
+ *  - storage->capacity >= old(storage->capacity).                      \
+ *                                                                      \
+ *  - storage->max_capacity == old(storage->max_capacity).              \
+ *                                                                      \
+ *  - For each slot i in [0, old(storage->capacity):                    \
+ *      - The object representations of all existing slots in           \
+ *        [0, old(storage->capacity) are preserved.                     \
+ *                                                                      \
+ *  - If memory reallocation was performed, any pointers into           \
+ *    old(storage->data) become invalid.                                \
+ *                                                                      \
+ * POST (STORAGE_MAX_CAPACITY):                                         \
+ * POST (STORAGE_ALLOC_FAILED):                                         \
+ *  - All storage fields remain unchanged.                              \
+ *                                                                      \
+ *  - The owned allocation remains unchanged.                           \
+ *                                                                      \
+ *  - All previously valid pointers into the allocation remain valid.   \
+ *                                                                      \
+ * RESULT (in priority order):                                          \
+ *  - If required_capacity <= old(storage->capacity):                   \
+ *      returns STORAGE_OK.                                             \
+ *                                                                      \
+ *  - If required_capacity > storage->max_capacity:                     \
+ *      returns STORAGE_MAX_CAPACITY.                                   \
+ *                                                                      \
+ *  - If memory reallocation failed:                                    \
+ *      returns STORAGE_ALLOC_FAILED.                                   \
+ *                                                                      \
+ *  - Otherwise:                                                        \
+ *      returns STORAGE_OK.                                             \
+ */                                                                     \
 StorageResult Name##_ensure_capacity(                                   \
     Name *storage,                                                      \
     size_t required_capacity                                            \
