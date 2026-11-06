@@ -14,6 +14,35 @@ typedef enum {
 } StorageResult;
 
 
+/*
+ * TYPED STORAGE MODULE CONTRACT
+ *
+ * STATE:
+ *  - Every valid storage object satisfies the invariants defined by
+ *    its type.
+ *
+ * ZERO STATE:
+ *  - data == NULL.
+ *
+ *  - capacity == 0.
+ *
+ *  - max_capacity == 0.
+ *
+ * OPERATIONS:
+ *  - All operations preserve the invariants of valid storage objects.
+ *
+ *  - Only init() and destroy() may change max_capacity.
+ *      - init() established the configured maximum capacity 
+ *        on success.
+ *
+ *      - destroy() resets the storage to its zero state.
+ *
+ * OWNERSHIP:
+ *  - Each storage exclusively owns its allocated memory.
+ *
+ *  - destroy() releases the owned allocation.
+ */
+
 #define DECLARE_TYPED_STORAGE(Name, Type)                               \
 /*                                                                      \
  * INVARIANT:                                                           \
@@ -30,8 +59,6 @@ typedef enum {
  *      - Items in [0, capacity) are not neccessarily initialized.      \
  *                                                                      \
  *      - Items in [0, capacity) are writable.                          \
- *                                                                      \
- *      - This Name exclusively owns the allocation.                    \
  */                                                                     \
 typedef struct {                                                        \
     Type *data;                                                         \
@@ -50,8 +77,6 @@ typedef struct {                                                        \
  *  - storage->max_capacity == 0.                                       \
  *                                                                      \
  * POST (STORAGE_OK):                                                   \
- *  - Name invariants hold.                                             \
- *                                                                      \
  *  - storage->max_capacity == max_capacity.                            \
  *                                                                      \
  *  - storage->capacity == initial_capacity.                            \
@@ -94,15 +119,11 @@ StorageResult Name##_init(                                              \
  *    hold.                                                             \
  *                                                                      \
  * POST:                                                                \
- *  - Name invariants hold.                                             \
- *                                                                      \
  *  - storage->capacity == 0.                                           \
  *                                                                      \
  *  - storage->max_capacity == 0.                                       \
  *                                                                      \
  *  - If old(storage->data) != NULL:                                    \
- *      - the owned allocation is freed.                                \
- *                                                                      \
  *      - all previosly obtained pointers into that allocation          \
  *        are invalidated.                                              \
  */                                                                     \
@@ -114,13 +135,9 @@ void Name##_destroy(Name *storage);                                     \
  *    hold.                                                             \
  *                                                                      \
  * POST (STORAGE_OK):                                                   \
- *  - Name invariants hold.                                             \
- *                                                                      \
  *  - storage->capacity >= required_capacity.                           \
  *                                                                      \
  *  - storage->capacity >= old(storage->capacity).                      \
- *                                                                      \
- *  - storage->max_capacity == old(storage->max_capacity).              \
  *                                                                      \
  *  - For each slot i in [0, old(storage->capacity):                    \
  *      - The object representations of all existing slots in           \
@@ -133,7 +150,9 @@ void Name##_destroy(Name *storage);                                     \
  * POST (STORAGE_ALLOC_FAILED):                                         \
  *  - All storage fields remain unchanged.                              \
  *                                                                      \
- *  - The owned allocation remains unchanged.                           \
+ *  - No memory is allocated or freed.                                  \
+ *                                                                      \
+ *  - No elements are modified.                                         \
  *                                                                      \
  *  - All previously valid pointers into the allocation remain valid.   \
  *                                                                      \
@@ -155,15 +174,61 @@ StorageResult Name##_ensure_capacity(                                   \
     size_t required_capacity                                            \
 );                                                                      \
                                                                         \
+/*                                                                      \
+ * PRE:                                                                 \
+ *  - storage is readable, writable Name object, whose invariants       \
+ *    hold.                                                             \
+ *                                                                      \
+ *  - index < storage->capacity.                                        \
+ *                                                                      \
+ * POST:                                                                \
+ *  - All storage fields remain unchanged.                              \
+ *                                                                      \
+ *  - No memory is allocated or freed.                                  \
+ *                                                                      \
+ *  - No elements are modified.                                         \
+ *                                                                      \
+ *  - All previously valid pointers into the allocation remain valid.   \
+ *                                                                      \
+ * RESULT:                                                              \
+ *  - Returns &storage->data[index].                                    \
+ *                                                                      \
+ *  - The returned pointer refers to a writable Type slot.              \
+ *                                                                      \
+ *  - The slot is not neccesserily initialized.                         \
+ */                                                                     \
 static inline Type *                                                    \
 Name##_get_unchecked(Name *storage, size_t index)                       \
 {                                                                       \
     assert(storage != NULL);                                            \
+    assert(storage->data != NULL);                                      \
     assert(index < storage->capacity);                                  \
     return &storage->data[index];                                       \
 }                                                                       \
                                                                         \
-                                                                        \
+/*                                                                      \
+ * PRE:                                                                 \
+ *  - storage is readable Name object, whose invariants                 \
+ *    hold.                                                             \
+ *                                                                      \
+ *  - index < storage->capacity.                                        \
+ *                                                                      \
+ * POST:                                                                \
+ *  - All storage fields remain unchanged.                              \
+ *                                                                      \
+ *  - No memory is allocated or freed.                                  \
+ *                                                                      \
+ *  - No elements are modified.                                         \
+ *                                                                      \
+ *  - All previously valid pointers into the allocation remain valid.   \
+ *                                                                      \
+ * RESULT:                                                              \
+ *  - Returns &storage->data[index].                                    \
+ *                                                                      \
+ *  - The returned pointer provides read-only access to the slot.       \
+ *                                                                      \
+ *  - The slot is not neccesserily initialized.                         \
+ */                                                                     \
 static inline const Type *                                              \
 Name##_get_const_unchecked(                                             \
     const Name *storage,                                                \
