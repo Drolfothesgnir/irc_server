@@ -1,14 +1,13 @@
 CC = gcc
 CFLAGS = -Wall -Wextra -Wpedantic -std=c99
+CFLAGS += -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
+
 DEPFLAGS = -MMD -MP
-LDFLAGS = 
+LDFLAGS = -fsanitize=address,undefined
 
 MODULE_SRCS :=
 INC_DIRS := -Iinclude
 TEST_BINS :=
-
-# should i use this syntax evverywhere
-include modules/tcp/modules/stream_distributor/modules/address_queue/module.mk
 
 INC_DIRS += -Imodules/typed_storage/include
 INC_DIRS += -Itests/support
