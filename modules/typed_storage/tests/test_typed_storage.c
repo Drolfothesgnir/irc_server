@@ -28,6 +28,8 @@ void test_destroy_idempotent(void);
 void test_init_alloc_failed(void);
 void test_ensure_capacity_alloc_failed_preserves_elements(void);
 void test_ensure_capacity_from_zero_alloc_failed(void);
+void test_get_unchecked_valid(void);
+void test_get_const_unchecked_valid(void);
 
 int main(void)
 {
@@ -43,6 +45,8 @@ int main(void)
     test_init_alloc_failed();
     test_ensure_capacity_alloc_failed_preserves_elements();
     test_ensure_capacity_from_zero_alloc_failed();
+    test_get_unchecked_valid();
+    test_get_const_unchecked_valid();
 
     return 0;
 }
@@ -342,6 +346,67 @@ void test_ensure_capacity_from_zero_alloc_failed(void)
     check_storage_zero_state(&storage);
 
     printf("[typed_storage]: test_ensure_capacity_from_zero_alloc_failed passed.\n");
+}
+
+void test_get_unchecked_valid(void)
+{
+    IntStorage storage = {0};
+
+    StorageResult result = IntStorage_init(&storage, 2, 10);
+    CHECK(result == STORAGE_OK);
+
+    storage.data[0] = 0;
+    storage.data[1] = 1;
+
+    int *old_data = storage.data;
+    int *old_data_0 = &storage.data[0];
+    int *old_data_1 = &storage.data[1];
+
+    int *got = IntStorage_get_unchecked(&storage, 0);
+
+    CHECK(*got == 0);
+    CHECK(got == old_data_0);
+    CHECK(storage.data == old_data);
+    CHECK(&storage.data[0] == old_data_0);
+    CHECK(&storage.data[1] == old_data_1);
+    CHECK(storage.capacity == 2);
+    CHECK(storage.max_capacity == 10);
+    
+    *got = 42;
+    CHECK(storage.data[0] == 42);
+
+    // maybe there should be a method to check if memory was allocated
+    // or freed.
+    // probably mocked functions with counters.
+
+    IntStorage_destroy(&storage);
+    check_storage_zero_state(&storage);
+
+    printf("[typed_storage]: test_get_unchecked_valid passed.\n");
+}
+
+void test_get_const_unchecked_valid(void)
+{
+    IntStorage storage = {0};
+
+    StorageResult result = IntStorage_init(&storage, 2, 10);
+    CHECK(result == STORAGE_OK);
+
+    storage.data[0] = 42;
+    storage.data[1] = 84;
+
+    const IntStorage *const_storage = &storage;
+    const int *got = IntStorage_get_const_unchecked(
+        const_storage, 1
+    );
+
+    CHECK(got == &storage.data[1]);
+    CHECK(*got == 84);
+
+    IntStorage_destroy(&storage);
+    check_storage_zero_state(&storage);
+
+    printf("[typed_storage]: test_get_const_unchecked_valid passed.\n");
 }
 
 static void check_storage_invariants(
