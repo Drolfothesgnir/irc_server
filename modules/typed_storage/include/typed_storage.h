@@ -13,7 +13,6 @@ typedef enum {
     STORAGE_INVALID_BOUNDS
 } StorageResult;
 
-
 /*
  * TYPED STORAGE MODULE CONTRACT
  *
@@ -54,7 +53,7 @@ typedef enum {
  *                                                                      \
  *  - If capacity > 0:                                                  \
  *      - data points to the beginning of a live, free-compatible       \
- *        lallocation of at east `capacity` Type items.                 \
+ *        lallocation of at least `capacity` Type items.                \
  *                                                                      \
  *      - Items in [0, capacity) are not neccessarily initialized.      \
  *                                                                      \

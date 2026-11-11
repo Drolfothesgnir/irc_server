@@ -10,18 +10,77 @@ typedef enum {
     LIST_OK = 0,
     LIST_INVALID_BOUNDS,
     LIST_ALLOC_FAILED,
-    LIST_MAX_CAPACITY,
-    LIST_UNEXPECTED
+    LIST_MAX_CAPACITY
 } ListResult;
+
+/*
+ * TYPED LIST MODULE CONTRACT
+ *
+ * DEPENDENCIES:
+ *  - The embedded storage object is governed by the
+ *    typed_storage module contract.
+ *
+ *  - All list operations preserve the storage contract.
+ *
+ * STATE:
+ *  - Every valid list object satisfies the invariants defined by
+ *    its type.
+ *
+ * ZERO STATE:
+ *  - storage is in its zero state as defined by typed_storage.
+ *
+ *  - len == 0.
+ *
+ * OPERATIONS:
+ *  - All operations preserve the invariants of valid list objects.
+ *
+ *  - destroy() resets the list to its zero state.
+ *
+ * OWNERSHIP:
+ *  - Each list exclusively owns its embedded storage object.
+ *
+ *  - The embedded storage exclusively owns its allocation according
+ *    to the typed_storage module contract.
+ */
 
 #define DECLARE_TYPED_LIST(Name, Type)                                      \
 DECLARE_TYPED_STORAGE(Name##Storage, Type)                                  \
                                                                             \
+/*                                                                          \
+ * INVARIANT:                                                               \
+ *  - storage satisfies the invariants defined by                           \
+ *    the typed_storage module.                                             \
+ *                                                                          \
+ *  - len <= storage.capacity.                                              \
+ *                                                                          \
+ *  - Elements in [0, len) are initialized Type objects.                    \
+ */                                                                         \
 typedef struct {                                                            \
     Name##Storage storage;                                                  \
     size_t len;                                                             \
 } Name;                                                                     \
                                                                             \
+/*                                                                          \
+ * PRE:                                                                     \
+ *  - list must point to a readable, writable Name object.                  \
+ *                                                                          \
+ *  - list is in zero state.                                                \
+ *                                                                          \
+ * POST (LIST_OK):                                                          \
+ *  - list->len == 0.                                                       \
+ *                                                                          \
+ *  - list->storage satisfies the STORAGE_OK                                \
+ *    postconditions of Name##Storage_init().                               \
+ *                                                                          \
+ * POST (LIST_INVALID_BOUNDS):                                              \
+ * POST (LIST_ALLOC_FAILED):                                                \
+ *  - list remains in zero state.                                           \
+ *                                                                          \
+ * RESULT:                                                                  \
+ *  - STORAGE_OK             -> LIST_OK.                                    \
+ *  - STORAGE_INVALID_BOUNDS -> LIST_INVALID_BOUNDS.                        \
+ *  - STORAGE_ALLOC_FAILED   -> LIST_ALLOC_FAILED.                          \
+ */                                                                         \
 ListResult Name##_init(                                                     \
     Name *list,                                                             \
     size_t capacity,                                                        \
@@ -37,11 +96,55 @@ static inline void Name##_clear(Name *list)                                 \
     list->len = 0;                                                          \
 }                                                                           \
                                                                             \
+/*                                                                          \
+ * PRE:                                                                     \
+ *  - list points to a valid, writable Name object.                         \
+ *                                                                          \
+ * POST (LIST_OK):                                                          \
+ *  - list->len == old(list->len).                                          \
+ *                                                                          \
+ *  - list->storage.capacity - list->len >= additional.                     \
+ *                                                                          \
+ *  - Existing elements in [0, len) are preserved.                          \
+ *                                                                          \
+ *  - If storage growth was performed:                                      \
+ *      - The STORAGE_OK postconditions of                                  \
+ *        Name##Storage_ensure_capacity() hold.                             \
+ *                                                                          \
+ * POST (LIST_MAX_CAPACITY):                                                \
+ * POST (LIST_ALLOC_FAILED):                                                \
+ *  - The entire list remains unchanged.                                    \
+ *                                                                          \
+ *  - No allocation is allocated or freed.                                  \
+ *                                                                          \
+ *  - All previously valid pointers into storage                            \
+ *    remain valid.                                                         \
+ *                                                                          \
+ * RESULT (in priority order):                                              \
+ *  - If sufficient unused capacity exists:                                 \
+ *      - returns LIST_OK.                                                  \
+ *                                                                          \
+ *  - If the requested capacity exceeds max_capacity:                       \
+ *      - returns LIST_MAX_CAPACITY.                                        \
+ *                                                                          \
+ *  - Otherwise, the result corresponds to                                  \
+ *    Name##Storage_ensure_capacity().                                      \
+ */                                                                         \
 ListResult Name##_ensure_available(                                         \
     Name *list,                                                             \
     size_t additional                                                       \
 );                                                                          \
                                                                             \
+/*                                                                          \
+ * PRE:                                                                     \
+ *  - list points to a valid, readable, writable Name object.               \
+ *                                                                          \
+ * POST:                                                                    \
+ *  - The postconditions of                                                 \
+ *    Name##Storage_get_unchecked() hold.                                   \
+ *                                                                          \
+ *  - TODO: finish here                                                     \
+ */                                                                         \
 static inline void Name##_push_unchecked(                                   \
     Name *list,                                                             \
     Type item                                                               \
@@ -50,9 +153,28 @@ static inline void Name##_push_unchecked(                                   \
     assert(list != NULL);                                                   \
     assert(list->len < list->storage.capacity);                             \
                                                                             \
-    list->storage.data[list->len++] = item;                                 \
+    Type *ptr = Name##Storage_get_unchecked(                                \
+        &list->storage, list->len++                                         \
+    );                                                                      \
+                                                                            \
+    assert(ptr != NULL);                                                    \
+    *ptr = item.                                                            \
 }                                                                           \
                                                                             \
+/*                                                                          \
+ * PRE:                                                                     \
+ *  - list is a valid, readable Name object.                                \
+ *                                                                          \
+ *  - index < list->len.                                                    \
+ *                                                                          \
+ * POST:                                                                    \
+ *  - The postconditions of                                                 \
+ *    Name##Storage_get_unchecked() hold.                                   \
+ *                                                                          \
+ * RESULT:                                                                  \
+ *  - Returns a writable pointer to the                                     \
+ *    initialized element at index.                                         \
+ */                                                                         \
 static inline Type *Name##_get_unchecked(                                   \
     Name *list,                                                             \
     size_t index                                                            \
@@ -61,7 +183,10 @@ static inline Type *Name##_get_unchecked(                                   \
     assert(list != NULL);                                                   \
     assert(index < list->len);                                              \
                                                                             \
-    return &list->storage.data[index];                                      \
+    return Name##Storage_get_unchecked(                                     \
+            &list->storage,                                                 \
+            index                                                           \
+    );                                                                      \
 }                                                                           \
                                                                             \
 static inline const Type *Name##_get_const_unchecked(                       \
