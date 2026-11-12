@@ -8,12 +8,19 @@ WRAP_LDFLAGS = -Wl,--wrap=malloc -Wl,--wrap=realloc
 
 MODULE_SRCS :=
 INC_DIRS := -Iinclude
-TEST_BINS :=
+TEST_SRCS :=
+TEST_SUPPORT_SRCS :=
 
 INC_DIRS += -Imodules/typed_storage/include
+INC_DIRS += -Imodules/typed_list/include
 INC_DIRS += -Itests/support
 
-TEST_BINS += modules/typed_storage/tests/test_typed_storage.out
+TEST_SRCS += modules/typed_storage/tests/test_typed_storage.c
+TEST_SRCS += modules/typed_list/tests/test_typed_list.c
+
+TEST_SUPPORT_SRCS += tests/support/test_allocator.c
+
+TEST_BINS := $(TEST_SRCS:.c=.out)
 
 MODULE_OBJS := $(MODULE_SRCS:.c=.o)
 
@@ -22,7 +29,7 @@ app.out: src/main.o $(MODULE_OBJS)
 
 test: $(TEST_BINS)
 	@for t in $(TEST_BINS); do \
-		echo "\n=== Running $$t ===\n"; \
+		printf '\n=== Running $t ===\n' "$$t"; \
 		./$$t || exit 1; \
 	done
 
@@ -30,14 +37,14 @@ test: $(TEST_BINS)
 	$(CC) $(CFLAGS) $(DEPFLAGS) $(INC_DIRS) -c $< -o $@
 
 -include $(MODULE_SRCS:.c=.d)
+-include $(TEST_SRCS:.c=.d)
+-include $(TEST_SUPPORT_SRCS:.c=.d)
 -include src/main.d
 
 clean:
 	rm -f app.out $(TEST_BINS) `find . -name "*.o" -o -name "*.d"`
 
-modules/typed_storage/tests/test_typed_storage.out: \
-	modules/typed_storage/tests/test_typed_storage.o \
-	tests/support/test_allocator.o
+$(TEST_BINS): %.out: %.o $(TEST_SUPPORT_SRCS:.c=.o)
 	$(CC) $^ $(LDFLAGS) $(WRAP_LDFLAGS) -o $@
-
+	
 .PHONY: test clean
