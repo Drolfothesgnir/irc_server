@@ -14,6 +14,9 @@ void test_init_alloc_failed(void);
 void test_init_zero_capacity(void);
 void test_init_invalid_max_capacity(void);
 void test_destroy_valid(void);
+void test_ensure_available_enough_capacity(void);
+void test_ensure_available_from_zero_valid(void);
+void test_ensure_available_resize_valid(void);
 // void test_clear_valid(void);
 
 static void check_list_invariants(const IntList *list);
@@ -27,6 +30,9 @@ int main(void)
     test_init_zero_capacity();
     test_init_invalid_max_capacity();
     test_destroy_valid();
+    test_ensure_available_enough_capacity();
+    test_ensure_available_from_zero_valid();
+    test_ensure_available_resize_valid();
     // test_clear_valid();
 
     return 0;
@@ -150,6 +156,105 @@ void test_destroy_valid(void)
     check_list_zero_state(&list);
 
     printf("[typed_list]: test_destroy_valid passed.\n");
+}
+
+void test_ensure_available_enough_capacity(void)
+{
+    IntList list = {0};
+
+    ListResult result = IntList_init(&list, 5, 10);
+    CHECK(result == LIST_OK);
+
+    IntList_push_unchecked(&list, 0);
+    IntList_push_unchecked(&list, 1);
+
+    int *old_data = list.storage.data;
+    int *old_data_0 = &list.storage.data[0];
+    int *old_data_1 = &list.storage.data[1];
+    size_t old_len = list.len;
+    size_t old_cap = list.storage.capacity;
+    size_t old_max_cap = list.storage.max_capacity;
+
+    result = IntList_ensure_available(&list, 3);
+    CHECK(result == LIST_OK);
+    check_list_invariants(&list);
+
+    CHECK(list.len == old_len);
+    CHECK(list.storage.capacity - list.len >= 3);
+    CHECK(list.storage.data == old_data);
+    CHECK(&list.storage.data[0] == old_data_0);
+    CHECK(&list.storage.data[1] == old_data_1);
+    CHECK(list.storage.capacity == old_cap);
+    CHECK(list.storage.max_capacity == old_max_cap);
+
+    IntList_destroy(&list);
+    check_list_invariants(&list);
+    check_list_zero_state(&list);
+
+    printf("[typed_list]: test_ensure_available_enough_capacity passed.\n");
+}
+
+void test_ensure_available_from_zero_valid(void)
+{
+    IntList list = {0};
+
+    ListResult result = IntList_init(&list, 0, 10);
+    CHECK(result == LIST_OK);
+
+    result = IntList_ensure_available(&list, 5);
+    CHECK(result == LIST_OK);
+    check_list_invariants(&list);
+
+    CHECK(list.len == 0);
+    CHECK(list.storage.capacity - list.len >= 5);
+    CHECK(list.storage.capacity <= list.storage.max_capacity);
+    CHECK(list.storage.data != NULL);
+    CHECK(list.storage.max_capacity == 10);
+
+    IntList_destroy(&list);
+    check_list_invariants(&list);
+    check_list_zero_state(&list);
+
+    printf("[typed_list]: test_ensure_available_from_zero_valid passed.\n");
+}
+
+void test_ensure_available_resize_valid(void)
+{
+    IntList list = {0};
+
+    ListResult result = IntList_init(&list, 5, 20);
+    CHECK(result == LIST_OK);
+
+    IntList_push_unchecked(&list, 0);
+    IntList_push_unchecked(&list, 1);
+
+    int *old_data = list.storage.data;
+    int *old_data_0 = &list.storage.data[0];
+    int *old_data_1 = &list.storage.data[1];
+    size_t old_len = list.len;
+    size_t old_cap = list.storage.capacity;
+    size_t old_max_cap = list.storage.max_capacity;
+
+    result = IntList_ensure_available(&list, 10);
+    CHECK(result == LIST_OK);
+    check_list_invariants(&list);
+
+    CHECK(list.len == old_len);
+    CHECK(list.storage.capacity >= old_cap);
+    CHECK(list.storage.capacity - list.len >= 10);
+    CHECK(list.storage.capacity <= list.storage.max_capacity);
+    CHECK(list.storage.max_capacity == old_max_cap);
+    CHECK(list.storage.data != old_data);
+    CHECK(&list.storage.data[0] != old_data_0);
+    CHECK(&list.storage.data[1] != old_data_1);
+    CHECK(list.storage.data[0] == 0);
+    CHECK(list.storage.data[1] == 1);
+
+    IntList_destroy(&list);
+    check_list_invariants(&list);
+    check_list_zero_state(&list);
+
+    printf("[typed_list]: test_ensure_available_resize_valid passed.\n");
 }
 
 // void test_clear_valid(void)
