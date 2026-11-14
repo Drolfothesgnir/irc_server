@@ -4,7 +4,7 @@ CFLAGS += -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
 
 DEPFLAGS = -MMD -MP
 LDFLAGS = -fsanitize=address,undefined
-WRAP_LDFLAGS = -Wl,--wrap=malloc -Wl,--wrap=realloc
+WRAP_LDFLAGS = -Wl,--wrap=malloc -Wl,--wrap=realloc -fno-builtin-malloc -fno-builtin-realloc
 
 MODULE_SRCS :=
 INC_DIRS := -Iinclude
