@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 
 #include "typed_list.h"
@@ -7,6 +8,23 @@
 
 DECLARE_TYPED_LIST(IntList, int)
 DEFINE_TYPED_LIST(IntList, int)
+
+typedef struct {
+    size_t len;
+    size_t capacity;
+    size_t max_capacity;
+    int *data;                 /* Borrowed address; never freed by a snapshot. */
+} ListSnapshot;
+
+static void check_list_invariants(const IntList *list);
+static void check_list_zero_state(const IntList *list);
+static void check_two_items(const IntList *list);
+static void init_list_with_two_items(
+    IntList *list, size_t capacity, size_t max_capacity
+);
+static void destroy_list_and_check(IntList *list);
+static ListSnapshot snapshot_list(const IntList *list);
+static void check_list_unchanged(const IntList *list, ListSnapshot old);
 
 void test_init_valid(void);
 void test_init_invalid_bounds(void);
@@ -21,11 +39,8 @@ void test_ensure_available_max_capacity(void);
 void test_ensure_available_alloc_failed(void);
 void test_ensure_available_zero_additional(void);
 void test_ensure_available_from_zero_alloc_failed(void);
-void test_ensure_available_exact_max_cap(void);
-// void test_clear_valid(void);
-
-static void check_list_invariants(const IntList *list);
-static void check_list_zero_state(const IntList *list);
+void test_ensure_available_exact_max_capacity(void);
+void test_push_unchecked_valid(void);
 
 int main(void)
 {
@@ -42,8 +57,8 @@ int main(void)
     test_ensure_available_alloc_failed();
     test_ensure_available_zero_additional();
     test_ensure_available_from_zero_alloc_failed();
-    test_ensure_available_exact_max_cap();
-    // test_clear_valid();
+    test_ensure_available_exact_max_capacity();
+    test_push_unchecked_valid();
 
     return 0;
 }
@@ -56,16 +71,12 @@ void test_init_valid(void)
 
     CHECK(result == LIST_OK);
     CHECK(list.len == 0);
-
     CHECK(list.storage.capacity == 2);
     CHECK(list.storage.max_capacity == 10);
     CHECK(list.storage.data != NULL);
-
     check_list_invariants(&list);
 
-    IntList_destroy(&list);
-    check_list_zero_state(&list);
-
+    destroy_list_and_check(&list);
     printf("[typed_list]: test_init_valid passed.\n");
 }
 
@@ -105,16 +116,12 @@ void test_init_zero_capacity(void)
 
     CHECK(result == LIST_OK);
     CHECK(list.len == 0);
-
     CHECK(list.storage.capacity == 0);
     CHECK(list.storage.max_capacity == 10);
     CHECK(list.storage.data == NULL);
-
     check_list_invariants(&list);
 
-    IntList_destroy(&list);
-    check_list_zero_state(&list);
-
+    destroy_list_and_check(&list);
     printf("[typed_list]: test_init_zero_capacity passed.\n");
 }
 
@@ -122,14 +129,14 @@ void test_init_invalid_max_capacity(void)
 {
     IntList list = {0};
 
-    size_t invalid_max = SIZE_MAX / sizeof(int) + 1;
+    /* No unrepresentable element count exists if sizeof(int) == 1. */
+    if (sizeof(int) == 1)
+        return;
 
-    ListResult result = IntList_init(
-        &list, 0, invalid_max
-    );
+    size_t invalid_max = SIZE_MAX / sizeof(int) + 1;
+    ListResult result = IntList_init(&list, 0, invalid_max);
 
     CHECK(result == LIST_INVALID_BOUNDS);
-
     check_list_invariants(&list);
     check_list_zero_state(&list);
 
@@ -140,32 +147,19 @@ void test_destroy_valid(void)
 {
     IntList list = {0};
 
-    /*
-     * Destroying zero state.
-     */
+    /* Destroying zero state. */
     IntList_destroy(&list);
     check_list_invariants(&list);
     check_list_zero_state(&list);
 
-    /*
-     * Valid destroy.
-     */
-    ListResult result = IntList_init(&list, 2, 10);
-    CHECK(result == LIST_OK);
-
-    IntList_push_unchecked(&list, 42);
-    IntList_push_unchecked(&list, 84);
-
+    /* Destroying a populated list. */
+    init_list_with_two_items(&list, 2, 10);
     CHECK(list.len == 2);
-    check_list_invariants(&list);
-
     IntList_destroy(&list);
     check_list_invariants(&list);
     check_list_zero_state(&list);
 
-    /*
-     * Idempotent destroy.
-     */
+    /* Repeated destruction is idempotent. */
     IntList_destroy(&list);
     check_list_invariants(&list);
     check_list_zero_state(&list);
@@ -176,213 +170,129 @@ void test_destroy_valid(void)
 void test_ensure_available_enough_capacity(void)
 {
     IntList list = {0};
+    init_list_with_two_items(&list, 5, 10);
+    ListSnapshot old = snapshot_list(&list);
 
-    ListResult result = IntList_init(&list, 5, 10);
-    CHECK(result == LIST_OK);
+    ListResult result = IntList_ensure_available(&list, 3);
 
-    IntList_push_unchecked(&list, 0);
-    IntList_push_unchecked(&list, 1);
-
-    int *old_data = list.storage.data;
-    size_t old_len = list.len;
-    size_t old_cap = list.storage.capacity;
-    size_t old_max_cap = list.storage.max_capacity;
-
-    result = IntList_ensure_available(&list, 3);
     CHECK(result == LIST_OK);
     check_list_invariants(&list);
-
-    CHECK(list.len == old_len);
-    CHECK(list.storage.data == old_data);
+    check_list_unchanged(&list, old);
     CHECK(list.storage.capacity - list.len >= 3);
-    CHECK(list.storage.data[0] == 0);
-    CHECK(list.storage.data[1] == 1);
-    CHECK(list.storage.capacity == old_cap);
-    CHECK(list.storage.max_capacity == old_max_cap);
+    check_two_items(&list);
 
-    IntList_destroy(&list);
-    check_list_invariants(&list);
-    check_list_zero_state(&list);
-
+    destroy_list_and_check(&list);
     printf("[typed_list]: test_ensure_available_enough_capacity passed.\n");
 }
 
 void test_ensure_available_from_zero_valid(void)
 {
     IntList list = {0};
-
     ListResult result = IntList_init(&list, 0, 10);
     CHECK(result == LIST_OK);
 
     result = IntList_ensure_available(&list, 5);
+
     CHECK(result == LIST_OK);
     check_list_invariants(&list);
-
     CHECK(list.len == 0);
     CHECK(list.storage.capacity - list.len >= 5);
-    CHECK(list.storage.capacity <= list.storage.max_capacity);
-    CHECK(list.storage.data != NULL);
     CHECK(list.storage.max_capacity == 10);
+    CHECK(list.storage.data != NULL);
 
-    IntList_destroy(&list);
-    check_list_invariants(&list);
-    check_list_zero_state(&list);
-
+    destroy_list_and_check(&list);
     printf("[typed_list]: test_ensure_available_from_zero_valid passed.\n");
 }
 
 void test_ensure_available_resize_valid(void)
 {
     IntList list = {0};
+    init_list_with_two_items(&list, 5, 20);
 
-    ListResult result = IntList_init(&list, 5, 20);
-    CHECK(result == LIST_OK);
-
-    IntList_push_unchecked(&list, 0);
-    IntList_push_unchecked(&list, 1);
-
+    /* Save metadata, not old pointers: a successful realloc invalidates them. */
     size_t old_len = list.len;
     size_t old_cap = list.storage.capacity;
     size_t old_max_cap = list.storage.max_capacity;
 
-    result = IntList_ensure_available(&list, 10);
+    ListResult result = IntList_ensure_available(&list, 10);
+
     CHECK(result == LIST_OK);
     check_list_invariants(&list);
-
     CHECK(list.len == old_len);
     CHECK(list.storage.capacity > old_cap);
     CHECK(list.storage.capacity - list.len >= 10);
-    CHECK(list.storage.capacity <= list.storage.max_capacity);
     CHECK(list.storage.max_capacity == old_max_cap);
     CHECK(list.storage.data != NULL);
-    CHECK(list.storage.data[0] == 0);
-    CHECK(list.storage.data[1] == 1);
+    check_two_items(&list);
 
-    IntList_destroy(&list);
-    check_list_invariants(&list);
-    check_list_zero_state(&list);
-
+    destroy_list_and_check(&list);
     printf("[typed_list]: test_ensure_available_resize_valid passed.\n");
 }
 
 void test_ensure_available_max_capacity(void)
 {
     IntList list = {0};
+    init_list_with_two_items(&list, 2, 10);
+    ListSnapshot old = snapshot_list(&list);
 
-    ListResult result = IntList_init(&list, 2, 10);
-    CHECK(result == LIST_OK);
+    ListResult result = IntList_ensure_available(&list, 10);
 
-    IntList_push_unchecked(&list, 0);
-    IntList_push_unchecked(&list, 1);
-
-    int *old_data = list.storage.data;
-    size_t old_len = list.len;
-    size_t old_cap = list.storage.capacity;
-    size_t old_max_cap = list.storage.max_capacity;
-    
-    result = IntList_ensure_available(&list, 10);
     CHECK(result == LIST_MAX_CAPACITY);
     check_list_invariants(&list);
-    
-    CHECK(list.len == old_len);
-    CHECK(list.storage.capacity == old_cap);
-    CHECK(list.storage.capacity <= list.storage.max_capacity);
-    CHECK(list.storage.max_capacity == old_max_cap);
-    CHECK(list.storage.data == old_data);
-    CHECK(list.storage.data[0] == 0);
-    CHECK(list.storage.data[1] == 1);
+    check_list_unchanged(&list, old);
+    check_two_items(&list);
 
-    IntList_destroy(&list);
-    check_list_invariants(&list);
-    check_list_zero_state(&list);
-
+    destroy_list_and_check(&list);
     printf("[typed_list]: test_ensure_available_max_capacity passed.\n");
 }
 
 void test_ensure_available_alloc_failed(void)
 {
     IntList list = {0};
+    init_list_with_two_items(&list, 2, 10);
+    ListSnapshot old = snapshot_list(&list);
 
-    ListResult result = IntList_init(&list, 2, 10);
-    CHECK(result == LIST_OK);
-
-    IntList_push_unchecked(&list, 0);
-    IntList_push_unchecked(&list, 1);
-
-    size_t old_len = list.len;
-    size_t old_cap = list.storage.capacity;
-    size_t old_max_cap = list.storage.max_capacity;
-    int *old_data = list.storage.data;
-    
     force_realloc_fail = 1;
-    result = IntList_ensure_available(&list, 8);
+    ListResult result = IntList_ensure_available(&list, 8);
     force_realloc_fail = 0;
 
     CHECK(result == LIST_ALLOC_FAILED);
     check_list_invariants(&list);
-    
-    CHECK(list.len == old_len);
-    CHECK(list.storage.capacity == old_cap);
-    CHECK(list.storage.capacity <= list.storage.max_capacity);
-    CHECK(list.storage.max_capacity == old_max_cap);
-    CHECK(list.storage.data == old_data);
-    CHECK(list.storage.data[0] == 0);
-    CHECK(list.storage.data[1] == 1);
+    check_list_unchanged(&list, old);
+    check_two_items(&list);
 
-    IntList_destroy(&list);
-    check_list_invariants(&list);
-    check_list_zero_state(&list);
-
+    destroy_list_and_check(&list);
     printf("[typed_list]: test_ensure_available_alloc_failed passed.\n");
 }
 
 void test_ensure_available_zero_additional(void)
 {
     IntList list = {0};
+    init_list_with_two_items(&list, 2, 10);
+    ListSnapshot old = snapshot_list(&list);
 
-    ListResult result = IntList_init(&list, 2, 10);
-    CHECK(result == LIST_OK);
-
-    IntList_push_unchecked(&list, 0);
-    IntList_push_unchecked(&list, 1);
-
-    int *old_data = list.storage.data;
-    size_t old_len = list.len;
-    size_t old_cap = list.storage.capacity;
-    size_t old_max_cap = list.storage.max_capacity;
-
-    result = IntList_ensure_available(&list, 0);
+    ListResult result = IntList_ensure_available(&list, 0);
 
     CHECK(result == LIST_OK);
     check_list_invariants(&list);
-    
-    CHECK(list.len == old_len);
-    CHECK(list.storage.capacity == old_cap);
-    CHECK(list.storage.capacity <= list.storage.max_capacity);
-    CHECK(list.storage.max_capacity == old_max_cap);
-    CHECK(list.storage.data == old_data);
-    CHECK(list.storage.data[0] == 0);
-    CHECK(list.storage.data[1] == 1);
+    check_list_unchanged(&list, old);
+    check_two_items(&list);
 
-    IntList_destroy(&list);
-    check_list_invariants(&list);
-    check_list_zero_state(&list);
-
+    destroy_list_and_check(&list);
     printf("[typed_list]: test_ensure_available_zero_additional passed.\n");
 }
 
 void test_ensure_available_from_zero_alloc_failed(void)
 {
     IntList list = {0};
-
     ListResult result = IntList_init(&list, 0, 10);
     CHECK(result == LIST_OK);
     check_list_invariants(&list);
 
-    CHECK(list.len == 0);
+    ListSnapshot old = snapshot_list(&list);
+    CHECK(list.storage.data == NULL);
     CHECK(list.storage.capacity == 0);
     CHECK(list.storage.max_capacity == 10);
-    CHECK(list.storage.data == NULL);
 
     force_realloc_fail = 1;
     result = IntList_ensure_available(&list, 5);
@@ -390,80 +300,133 @@ void test_ensure_available_from_zero_alloc_failed(void)
 
     CHECK(result == LIST_ALLOC_FAILED);
     check_list_invariants(&list);
+    check_list_unchanged(&list, old);
 
-    CHECK(list.len == 0);
-    CHECK(list.storage.capacity == 0);
-    CHECK(list.storage.max_capacity == 10);
-    CHECK(list.storage.data == NULL);
-
-    IntList_destroy(&list);
-    check_list_invariants(&list);
-    check_list_zero_state(&list);
-
+    destroy_list_and_check(&list);
     printf(
         "[typed_list]: "
         "test_ensure_available_from_zero_alloc_failed passed.\n"
     );
 }
 
-void test_ensure_available_exact_max_cap(void)
+void test_ensure_available_exact_max_capacity(void)
 {
     IntList list = {0};
-
-    ListResult result = IntList_init(&list, 2, 10);
-    CHECK(result == LIST_OK);
+    init_list_with_two_items(&list, 2, 10);
     
-    IntList_push_unchecked(&list, 42);
-    IntList_push_unchecked(&list, 84);
-    
-    result = IntList_ensure_available(&list, 8);
+    ListResult result = IntList_ensure_available(&list, 8);
     
     CHECK(result == LIST_OK);
-    CHECK(list.len == 2);
+    check_list_invariants(&list);
     CHECK(list.storage.capacity == 10);
     CHECK(list.storage.max_capacity == 10);
-    CHECK(list.storage.data[0] == 42);
-    CHECK(list.storage.data[1] == 84);
-    
-    check_list_invariants(&list);
-    
-    IntList_destroy(&list);
-    check_list_zero_state(&list);
+    check_two_items(&list);
 
-    printf("[typed_list]: ");
-    printf("test_ensure_available_exact_max_cap passed.\n");
+    destroy_list_and_check(&list);
+    printf(
+        "[typed_list]: "
+        "test_ensure_available_exact_max_capacity passed.\n"
+    );
 }
 
-// void test_clear_valid(void)
-// {
-//     IntList list = {0};
-// 
-//     ListResult result = IntList_init(&list, 2, 10);
-//     CHECK(result == LIST_OK);
-// 
+void test_push_unchecked_valid(void)
+{
+    IntList list = {0};
     
+    ListResult result = IntList_init(&list, 2, 10);
+    CHECK(result == LIST_OK);
+
+    int *old_data = list.storage.data;
+    size_t old_cap = list.storage.capacity;
+    size_t old_max_cap = list.storage.max_capacity;
+    size_t old_len = list.len;
+    IntList_push_unchecked(&list, 42);
+
+    check_list_invariants(&list);
+    CHECK(list.len == old_len + 1);
+    CHECK(list.storage.data[old_len] == 42);
+    CHECK(list.storage.data == old_data);
+    CHECK(list.storage.capacity == old_cap);
+    CHECK(list.storage.max_capacity == old_max_cap);
+
+    destroy_list_and_check(&list);
+    printf("[typed_list]: test_push_unchecked_valid passed.\n");
+}
+
 static void check_list_invariants(const IntList *list)
 {
     CHECK(list != NULL);
-
-    // Embedded storage invariants
     CHECK(list->storage.capacity <= list->storage.max_capacity);
     CHECK(list->storage.max_capacity <= SIZE_MAX / sizeof(int));
     CHECK(
         (list->storage.data == NULL) ==
         (list->storage.capacity == 0)
     );
-
-    // List-specific invariants
     CHECK(list->len <= list->storage.capacity);
 }
 
 static void check_list_zero_state(const IntList *list)
 {
     CHECK(list != NULL);
-
     CHECK(list->len == 0);
     CHECK(list->storage.data == NULL);
     CHECK(list->storage.capacity == 0);
     CHECK(list->storage.max_capacity == 0);
+}
+
+static void check_two_items(const IntList *list)
+{
+    CHECK(list != NULL);
+    CHECK(list->len == 2);
+    CHECK(list->storage.data[0] == 0);
+    CHECK(list->storage.data[1] == 1);
+}
+
+static void init_list_with_two_items(
+    IntList *list, size_t capacity, size_t max_capacity
+)
+{
+    CHECK(list != NULL);
+    CHECK(capacity >= 2);
+    check_list_zero_state(list);
+
+    ListResult result = IntList_init(list, capacity, max_capacity);
+    CHECK(result == LIST_OK);
+
+    /* Build a valid fixture without depending on push_unchecked(). */
+    list->storage.data[0] = 0;
+    list->storage.data[1] = 1;
+    list->len = 2;
+
+    check_list_invariants(list);
+    check_two_items(list);
+}
+
+static void destroy_list_and_check(IntList *list)
+{
+    IntList_destroy(list);
+    check_list_invariants(list);
+    check_list_zero_state(list);
+}
+
+static ListSnapshot snapshot_list(const IntList *list)
+{
+    CHECK(list != NULL);
+
+    ListSnapshot snapshot = {
+        .len = list->len,
+        .capacity = list->storage.capacity,
+        .max_capacity = list->storage.max_capacity,
+        .data = list->storage.data
+    };
+    return snapshot;
+}
+
+static void check_list_unchanged(const IntList *list, ListSnapshot old)
+{
+    CHECK(list != NULL);
+    CHECK(list->len == old.len);
+    CHECK(list->storage.capacity == old.capacity);
+    CHECK(list->storage.max_capacity == old.max_capacity);
+    CHECK(list->storage.data == old.data);
 }
