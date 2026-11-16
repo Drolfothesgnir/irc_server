@@ -41,6 +41,11 @@ void test_ensure_available_zero_additional(void);
 void test_ensure_available_from_zero_alloc_failed(void);
 void test_ensure_available_exact_max_capacity(void);
 void test_push_unchecked_valid(void);
+void test_push_unchecked_preserves_elements(void);
+void test_get_unchecked_valid(void);
+void test_get_const_unchecked_valid(void);
+void test_clear_no_op(void);
+void test_clear_preserves_elements(void);
 
 int main(void)
 {
@@ -59,6 +64,11 @@ int main(void)
     test_ensure_available_from_zero_alloc_failed();
     test_ensure_available_exact_max_capacity();
     test_push_unchecked_valid();
+    test_push_unchecked_preserves_elements();
+    test_get_unchecked_valid();
+    test_get_const_unchecked_valid();
+    test_clear_no_op();
+    test_clear_preserves_elements();
 
     return 0;
 }
@@ -353,6 +363,154 @@ void test_push_unchecked_valid(void)
     printf("[typed_list]: test_push_unchecked_valid passed.\n");
 }
 
+void test_push_unchecked_preserves_elements(void)
+{
+    IntList list = {0};
+    init_list_with_two_items(&list, 3, 10);
+
+    ListSnapshot old = snapshot_list(&list);
+
+    IntList_push_unchecked(&list, 42);
+
+    check_list_invariants(&list);
+
+    CHECK(list.len == old.len + 1);
+    CHECK(list.storage.data[old.len] == 42);
+
+    CHECK(list.storage.data[0] == 0);
+    CHECK(list.storage.data[1] == 1);
+
+    CHECK(list.storage.data == old.data);
+    CHECK(list.storage.capacity == old.capacity);
+    CHECK(list.storage.max_capacity == old.max_capacity);
+
+    destroy_list_and_check(&list);
+
+    printf(
+        "[typed_list]: "
+        "test_push_unchecked_preserves_elements passed.\n"
+    );
+}
+
+void test_get_unchecked_valid(void)
+{
+    IntList list = {0};
+    init_list_with_two_items(&list, 2, 10);
+
+    ListSnapshot old = snapshot_list(&list);
+
+    int *first = IntList_get_unchecked(&list, 0);
+    int *last = IntList_get_unchecked(&list, 1);
+
+    CHECK(first == &list.storage.data[0]);
+    CHECK(last == &list.storage.data[1]);
+
+    CHECK(*first == 0);
+    CHECK(*last == 1);
+
+    check_list_invariants(&list);
+    check_list_unchanged(&list, old);
+    check_two_items(&list);
+
+    // Verify writable access.
+    *last = 42;
+
+    CHECK(list.storage.data[1] == 42);
+    CHECK(list.storage.data[0] == 0);
+    CHECK(list.len == old.len);
+
+    destroy_list_and_check(&list);
+
+    printf("[typed_list]: test_get_unchecked_valid passed.\n");
+}
+
+void test_get_const_unchecked_valid(void)
+{
+    IntList list = {0};
+    init_list_with_two_items(&list, 2, 10);
+
+    ListSnapshot old = snapshot_list(&list);
+
+    const IntList *const_list = &list;
+
+    // Check the function's const-correct signature.
+    const int *(*getter)(const IntList *, size_t) =
+        IntList_get_const_unchecked;
+
+    const int *first = getter(const_list, 0);
+    const int *last = getter(const_list, 1);
+
+    CHECK(first == &list.storage.data[0]);
+    CHECK(last == &list.storage.data[1]);
+
+    CHECK(*first == 0);
+    CHECK(*last == 1);
+
+    check_list_invariants(&list);
+    check_list_unchanged(&list, old);
+    check_two_items(&list);
+
+    destroy_list_and_check(&list);
+
+    printf(
+        "[typed_list]: "
+        "test_get_const_unchecked_valid passed.\n"
+    );
+}
+
+void test_clear_no_op(void)
+{
+    IntList list = {0};
+
+    IntList_clear(&list);
+    check_list_zero_state(&list);
+
+    ListResult result = IntList_init(&list, 0, 10);
+    CHECK(result == LIST_OK);
+
+    ListSnapshot old = snapshot_list(&list);
+    
+    IntList_clear(&list);
+    check_list_unchanged(&list, old);
+
+    destroy_list_and_check(&list);
+
+    printf("[typed_list]: test_clear_no_op passed.\n");
+}
+
+void test_clear_preserves_elements(void)
+{
+    IntList list = {0};
+    init_list_with_two_items(&list, 2, 10);
+
+    int *old_data = list.storage.data;
+    int first = list.storage.data[0];
+    int second = list.storage.data[1];
+
+    IntList_clear(&list);
+
+    check_list_invariants(&list);
+
+    CHECK(list.len == 0);
+    CHECK(list.storage.data == old_data);
+    CHECK(list.storage.capacity == 2);
+    CHECK(list.storage.max_capacity == 10);
+    CHECK(list.storage.data[0] == first);
+    CHECK(list.storage.data[1] == second);
+
+    IntList_push_unchecked(&list, 42);
+
+    check_list_invariants(&list);
+
+    CHECK(list.len == 1);
+    CHECK(list.storage.data[0] == 42);
+    CHECK(list.storage.data[1] == second);
+
+    destroy_list_and_check(&list);
+
+    printf("[typed_list]: test_clear_preserves_elements.\n");
+}
+    
 static void check_list_invariants(const IntList *list)
 {
     CHECK(list != NULL);
