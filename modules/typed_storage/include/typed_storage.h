@@ -30,8 +30,9 @@ typedef enum {
  * OPERATIONS:
  *  - All operations preserve the invariants of valid storage objects.
  *
- *  - Only init() and destroy() may change max_capacity.
- *      - init() established the configured maximum capacity 
+ *  - Only init(), destroy() and an ownership transfer 
+ *    may change max_capacity:
+ *      - init() establishes the configured maximum capacity
  *        on success.
  *
  *      - destroy() resets the storage to its zero state.
@@ -40,6 +41,25 @@ typedef enum {
  *  - Each storage exclusively owns its allocated memory.
  *
  *  - destroy() releases the owned allocation.
+ *
+ *  - A storage object must not be copied by value, except to
+ *    transfer ownership: after copying *src into a zero-state *dst,
+ *    *src must immediately be reset to ZERO STATE. Pointers into
+ *    the allocation remain valid across the transfer.
+ *
+ * CLIENT RESPONSIBILITIES:
+ *  - To ensure correct usage of the storage, the client must:
+ *      - not modify capacity and max_capacity directly.
+ *
+ *      - not free, realloc or reassign data directly.
+ *
+ *  - Exception: ownership transfer, as described in OWNERSHIP,
+ *    requires resetting the source fields directly.
+ *
+ * USAGE:
+ *  - IntStorage storage = {0};
+ *    StorageResult result = IntStorage_init(&storage, 10, 1024);
+ *    if (result != STORAGE_OK) { ... }
  */
 
 #define DECLARE_TYPED_STORAGE(Name, Type)                               \
@@ -53,9 +73,9 @@ typedef enum {
  *                                                                      \
  *  - If capacity > 0:                                                  \
  *      - data points to the beginning of a live, free-compatible       \
- *        lallocation of at least `capacity` Type items.                \
+ *        allocation of at least `capacity` Type items.                 \
  *                                                                      \
- *      - Items in [0, capacity) are not neccessarily initialized.      \
+ *      - Items in [0, capacity) are not necessarily initialized.       \
  *                                                                      \
  *      - Items in [0, capacity) are writable.                          \
  */                                                                     \
@@ -89,7 +109,7 @@ typedef struct {                                                        \
  *                                                                      \
  * POST (STORAGE_ALLOC_FAILED):                                         \
  * POST (STORAGE_INVALID_BOUNDS):                                       \
- *  - storage remain unchanged.                                         \
+ *  - storage remains unchanged.                                        \
  *                                                                      \
  * RESULT (in priority order):                                          \
  *  - If initial_capacity > max_capacity:                               \
@@ -122,8 +142,10 @@ StorageResult Name##_init(                                              \
  *                                                                      \
  *  - storage->max_capacity == 0.                                       \
  *                                                                      \
+ *  - storage->data == NULL.                                            \
+ *                                                                      \
  *  - If old(storage->data) != NULL:                                    \
- *      - all previosly obtained pointers into that allocation          \
+ *      - all previously obtained pointers into that allocation         \
  *        are invalidated.                                              \
  */                                                                     \
 void Name##_destroy(Name *storage);                                     \
@@ -138,9 +160,12 @@ void Name##_destroy(Name *storage);                                     \
  *                                                                      \
  *  - storage->capacity >= old(storage->capacity).                      \
  *                                                                      \
- *  - For each slot i in [0, old(storage->capacity):                    \
- *      - The object representations of all existing slots in           \
- *        [0, old(storage->capacity) are preserved.                     \
+ *  - storage->capacity <= storage->max_capacity.                       \
+ *                                                                      \
+ *  - storage->max_capacity == old(storage->max_capacity).              \
+ *                                                                      \
+ *  - For each slot i in [0, old(storage->capacity)):                   \
+ *      - The object representation of the slot is preserved.           \
  *                                                                      \
  *  - If memory reallocation was performed, any pointers into           \
  *    old(storage->data) become invalid.                                \
@@ -194,7 +219,7 @@ StorageResult Name##_ensure_capacity(                                   \
  *                                                                      \
  *  - The returned pointer refers to a writable Type slot.              \
  *                                                                      \
- *  - The slot is not neccesserily initialized.                         \
+ *  - The slot is not necessarily initialized.                          \
  */                                                                     \
 static inline Type *                                                    \
 Name##_get_unchecked(Name *storage, size_t index)                       \
@@ -226,7 +251,7 @@ Name##_get_unchecked(Name *storage, size_t index)                       \
  *                                                                      \
  *  - The returned pointer provides read-only access to the slot.       \
  *                                                                      \
- *  - The slot is not neccesserily initialized.                         \
+ *  - The slot is not necessarily initialized.                          \
  */                                                                     \
 static inline const Type *                                              \
 Name##_get_const_unchecked(                                             \
@@ -235,9 +260,10 @@ Name##_get_const_unchecked(                                             \
 )                                                                       \
 {                                                                       \
     assert(storage != NULL);                                            \
+    assert(storage->data != NULL);                                      \
     assert(index < storage->capacity);                                  \
     return &storage->data[index];                                       \
-}                                                           
+}
 
 #define DEFINE_TYPED_STORAGE(Name, Type)                                \
 StorageResult                                                           \
@@ -290,6 +316,9 @@ StorageResult Name##_ensure_capacity(                                   \
 )                                                                       \
 {                                                                       \
     assert(storage != NULL);                                            \
+    assert(storage->capacity <= storage->max_capacity);                 \
+    assert((storage->data == NULL) == (storage->capacity == 0));        \
+    assert(storage->max_capacity <= (SIZE_MAX / sizeof(Type)));         \
                                                                         \
     if (required_capacity <= storage->capacity)                         \
         return STORAGE_OK;                                              \
@@ -309,7 +338,7 @@ StorageResult Name##_ensure_capacity(                                   \
         new_capacity *= 2;                                              \
     }                                                                   \
                                                                         \
-    void *new_data = realloc(                                           \
+    Type *new_data = realloc(                                           \
         storage->data,                                                  \
         new_capacity * sizeof(Type)                                     \
     );                                                                  \
@@ -321,6 +350,6 @@ StorageResult Name##_ensure_capacity(                                   \
     storage->capacity = new_capacity;                                   \
                                                                         \
     return STORAGE_OK;                                                  \
-}                                                                       
+}
 
 #endif

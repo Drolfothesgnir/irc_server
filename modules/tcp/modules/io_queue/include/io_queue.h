@@ -20,7 +20,8 @@ typedef enum {
  *  - The embedded storage object is governed by the
  *    typed_storage module contract.
  *
- *  - All queue operations preserve the storage contract.
+ *  - All queue operations preserve the storage the invariants of
+ *    the embedded storage object.
  *
  * STATE:
  *  - Every valid queue object satisfies the invariants defined by
@@ -43,6 +44,9 @@ typedef enum {
  *  - All operations preserve the invariants of valid queue objects.
  *
  *  - io_queue_destroy() resets the queue to its zero state.
+ *
+ *  - All operations perserve existing jobs and their
+ *    logical FIFO order. 
  *
  * OWNERSHIP:
  *  - Each queue exclusively owns its embedded storage object.
@@ -119,8 +123,6 @@ typedef struct {
  *
  *  - capacity - len >= additional.
  *
- *  - All existing jobs and their logical FIFO order are preserved.
- *
  *  - queue->storage.max_capacity == old(queue->storage.max_capacity).
  *
  *  - If storage growth was performed:
@@ -146,9 +148,10 @@ typedef struct {
  * POST (IO_QUEUE_ALLOC_FAILED):
  *  - The entire queue remains unchanged.
  *
- *  - No memory is allocated or freed.
+ *  - No allocation owned by the queue is released or replaced.
  *
- *  - All previously valid pointers into queue remains valid.
+ *  - All previously valid pointers into queue->storage.data
+ *    remain valid.
  *
  * RESULT (in priority order):
  *  - If additional <= capacity - len:
@@ -165,6 +168,57 @@ typedef struct {
 IOQueueResult io_queue_ensure_available(
     IOQueue *queue,
     size_t additional
+);
+
+/*
+ * NOTATION:
+ *  - head == queue->head.
+ *
+ *  - len == queue->len.
+ *
+ *  - capacity == queue->storage.capacity.
+ *
+ *  - max_capacity == queue->max_capacity.
+ *
+ * PRE:
+ *  - queue points to a valid, readable, writable IOQueue object.
+ *
+ *  - len < capacity.
+ *
+ * POST:
+ *  - len == old(len) + 1.
+ *
+ *  - capacity == old(capacity).
+ *
+ *  - max_capacity == old(max_capacity).
+ *
+ *  - head == old(head).
+ *
+ *  - All previously valid pointers into queue->storage.data
+ *    remain valid.
+ *
+ *  - If old(len) >= old(capacity) - old(head):
+ *      - Job data slots in [head, capacity) remain unchanged.
+ *
+ *      - Job data slots in [0, E) remain unchanged,
+ *        where E = old(len) - (old(capacity) - old(head)).
+ *      
+ *      - queue->storage.data[E].cfd == cfd.
+ *
+ *      - queue->storage.data[E].generation == generation.
+ *
+ *  - Otherwise:
+ *      - Job data slots in [old(head), E)
+ *        remain unchanged, where E = old(head) + old(len).
+ *
+ *      - queue->storage.data[E].cfd == cfd.
+ *
+ *      - queue->storage.data[E].generation == generation.
+ */
+void io_queue_push_back_unchecked(
+    IOQueue *queue,
+    int cfd,
+    uint64_t generation
 );
 
 #endif

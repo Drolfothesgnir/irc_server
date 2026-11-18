@@ -153,7 +153,7 @@ static inline void Name##_clear(Name *list)                             \
  * POST (LIST_ALLOC_FAILED):                                            \
  *  - The entire list remains unchanged.                                \
  *                                                                      \
- *  - No allocation is allocated or freed.                              \
+ *  - No memory is allocated or freed.                                  \
  *                                                                      \
  *  - All previously valid pointers into storage                        \
  *    remain valid.                                                     \
@@ -162,11 +162,14 @@ static inline void Name##_clear(Name *list)                             \
  *  - If sufficient unused capacity exists:                             \
  *      - returns LIST_OK.                                              \
  *                                                                      \
- *  - If the requested capacity exceeds max_capacity:                   \
+ *  - If additional > list->storage.max_capacity - list->len:           \
  *      - returns LIST_MAX_CAPACITY.                                    \
  *                                                                      \
  *  - Otherwise, the result corresponds to                              \
- *    Name##Storage_ensure_capacity().                                  \
+ *    Name##Storage_ensure_capacity():                                  \
+ *      - STORAGE_ALLOC_FAILED -> LIST_ALLOC_FAILED.                    \
+ *                                                                      \
+ *      - STORAGE_OK -> LIST_OK.                                        \
  */                                                                     \
 ListResult Name##_ensure_available(                                     \
     Name *list,                                                         \
