@@ -111,6 +111,8 @@ typedef struct {                                                        \
  * POST (STORAGE_INVALID_BOUNDS):                                       \
  *  - storage remains unchanged.                                        \
  *                                                                      \
+ *  - No memory is allocated.                                           \
+ *                                                                      \
  * RESULT (in priority order):                                          \
  *  - If initial_capacity > max_capacity:                               \
  *      returns STORAGE_INVALID_BOUNDS.                                 \

@@ -1,3 +1,6 @@
+#ifndef TEST_ASSERT_H
+#define TEST_ASSERT_H
+
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -13,3 +16,5 @@
         exit(EXIT_FAILURE);                                 \
     }                                                       \
 } while (0)
+
+#endif

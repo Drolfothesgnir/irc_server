@@ -16,20 +16,26 @@ static void check_storage_zero_state(
     const IntStorage *storage
 );
 
-void test_init_valid(void);
-void test_init_invalid_bounds(void);
-void test_init_zero_capacity(void);
-void test_ensure_capacity_from_zero(void);
-void test_ensure_capacity_already_sufficient(void);
-void test_ensure_capacity_equal_capacity(void);
-void test_ensure_capacity_exceeds_max(void);
-void test_ensure_capacity_preserves_elements(void);
-void test_destroy_idempotent(void);
-void test_init_alloc_failed(void);
-void test_ensure_capacity_alloc_failed_preserves_elements(void);
-void test_ensure_capacity_from_zero_alloc_failed(void);
-void test_get_unchecked_valid(void);
-void test_get_const_unchecked_valid(void);
+static void check_alloc(
+    size_t malloc_count,
+    size_t realloc_count,
+    size_t free_count
+);
+
+static void test_init_valid(void);
+static void test_init_invalid_bounds(void);
+static void test_init_zero_capacity(void);
+static void test_ensure_capacity_from_zero(void);
+static void test_ensure_capacity_already_sufficient(void);
+static void test_ensure_capacity_equal_capacity(void);
+static void test_ensure_capacity_exceeds_max(void);
+static void test_ensure_capacity_preserves_elements(void);
+static void test_destroy_idempotent(void);
+static void test_init_alloc_failed(void);
+static void test_ensure_capacity_alloc_failed_preserves_elements(void);
+static void test_ensure_capacity_from_zero_alloc_failed(void);
+static void test_get_unchecked_valid(void);
+static void test_get_const_unchecked_valid(void);
 
 int main(void)
 {
@@ -51,16 +57,19 @@ int main(void)
     return 0;
 }
 
-void test_init_valid(void)
+static void test_init_valid(void)
 {
+    alloc_stats_reset();
+
     IntStorage storage = {0};
 
     StorageResult result = IntStorage_init(&storage, 2, 10);
-    check_storage_invariants(&storage);
-
     CHECK(result == STORAGE_OK);
+
+    check_storage_invariants(&storage);
     CHECK(storage.capacity == 2);
     CHECK(storage.max_capacity == 10);
+    check_alloc(1, 0, 0);
     CHECK(storage.data != NULL);
 
     IntStorage_destroy(&storage);
@@ -70,13 +79,16 @@ void test_init_valid(void)
     printf("[typed_storage]: test_init_valid passed.\n");
 }
 
-void test_init_invalid_bounds(void)
+static void test_init_invalid_bounds(void)
 {
+    alloc_stats_reset();
+
     IntStorage storage = {0};
 
     StorageResult result = IntStorage_init(&storage, 11, 10);
 
     CHECK(result == STORAGE_INVALID_BOUNDS);
+    check_alloc(0, 0, 0);
     check_storage_invariants(&storage);
     check_storage_zero_state(&storage);
 
@@ -86,8 +98,10 @@ void test_init_invalid_bounds(void)
     printf("[typed_storage]: test_init_invalid_bounds passed.\n");
 }
 
-void test_init_zero_capacity(void)
+static void test_init_zero_capacity(void)
 {
+    alloc_stats_reset();
+
     IntStorage storage = {0};
 
     StorageResult result = IntStorage_init(&storage, 0, 10);
@@ -96,6 +110,7 @@ void test_init_zero_capacity(void)
     check_storage_invariants(&storage);
     CHECK(storage.capacity == 0);
     CHECK(storage.max_capacity == 10);
+    check_alloc(0, 0, 0);
     CHECK(storage.data == NULL);
 
     IntStorage_destroy(&storage);
@@ -105,8 +120,10 @@ void test_init_zero_capacity(void)
     printf("[typed_storage]: test_init_zero_capacity passed.\n");
 }
 
-void test_ensure_capacity_from_zero(void)
+static void test_ensure_capacity_from_zero(void)
 {
+    alloc_stats_reset();
+
     IntStorage storage = {0};
 
     StorageResult result = IntStorage_init(&storage, 0, 10);
@@ -121,6 +138,7 @@ void test_ensure_capacity_from_zero(void)
 
     CHECK(storage.capacity >= 5);
     CHECK(storage.capacity <= 10);
+    check_alloc(0, 1, 0);
     CHECK(storage.data != NULL);
     CHECK(storage.max_capacity == 10);
 
@@ -131,8 +149,10 @@ void test_ensure_capacity_from_zero(void)
     printf("[typed_storage]: test_ensure_capacity_from_zero passed.\n");
 }
 
-void test_ensure_capacity_already_sufficient(void)
+static void test_ensure_capacity_already_sufficient(void)
 {
+    alloc_stats_reset();
+
     IntStorage storage = {0};
 
     StorageResult result = IntStorage_init(&storage, 5, 10);
@@ -147,6 +167,7 @@ void test_ensure_capacity_already_sufficient(void)
 
     check_storage_invariants(&storage);
     CHECK(storage.capacity == 5);
+    check_alloc(1, 0, 0);
     CHECK(storage.data != NULL);
     CHECK(storage.data == original_data);
     CHECK(storage.max_capacity == 10);
@@ -158,8 +179,10 @@ void test_ensure_capacity_already_sufficient(void)
     printf("[typed_storage]: test_ensure_capacity_already_sufficient passed.\n");
 }
 
-void test_ensure_capacity_equal_capacity(void)
+static void test_ensure_capacity_equal_capacity(void)
 {
+    alloc_stats_reset();
+
     IntStorage storage = {0};
 
     StorageResult result = IntStorage_init(&storage, 5, 10);
@@ -174,6 +197,7 @@ void test_ensure_capacity_equal_capacity(void)
 
     check_storage_invariants(&storage);
     CHECK(storage.capacity == 5);
+    check_alloc(1, 0, 0);
     CHECK(storage.data != NULL);
     CHECK(storage.data == original_data);
     CHECK(storage.max_capacity == 10);
@@ -185,8 +209,10 @@ void test_ensure_capacity_equal_capacity(void)
     printf("[typed_storage]: test_ensure_capacity_equal_capacity passed.\n");
 }
 
-void test_ensure_capacity_exceeds_max(void)
+static void test_ensure_capacity_exceeds_max(void)
 {
+    alloc_stats_reset();
+
     IntStorage storage = {0};
 
     StorageResult result = IntStorage_init(&storage, 5, 10);
@@ -204,6 +230,7 @@ void test_ensure_capacity_exceeds_max(void)
     check_storage_invariants(&storage);
 
     CHECK(storage.capacity == 5);
+    check_alloc(1, 0, 0);
     CHECK(storage.data != NULL);
     CHECK(storage.data == original_data);
     CHECK(storage.max_capacity == 10);
@@ -218,8 +245,10 @@ void test_ensure_capacity_exceeds_max(void)
     printf("[typed_storage]: test_ensure_capacity_exceeds_max passed.\n");
 }
 
-void test_ensure_capacity_preserves_elements(void)
+static void test_ensure_capacity_preserves_elements(void)
 {
+    alloc_stats_reset();
+
     IntStorage storage = {0};
 
     StorageResult result = IntStorage_init(&storage, 2, 10);
@@ -234,6 +263,7 @@ void test_ensure_capacity_preserves_elements(void)
     CHECK(result == STORAGE_OK);
     check_storage_invariants(&storage);
 
+    check_alloc(1, 1, 0);
     CHECK(storage.data[0] == 0);
     CHECK(storage.data[1] == 1);
     CHECK(storage.capacity >= old_cap);
@@ -247,8 +277,10 @@ void test_ensure_capacity_preserves_elements(void)
     printf("[typed_storage]: test_ensure_capacity_preserves_elements passed.\n");
 }
 
-void test_destroy_idempotent(void)
+static void test_destroy_idempotent(void)
 {
+    alloc_stats_reset();
+
     IntStorage storage = {0};
 
     StorageResult result = IntStorage_init(&storage, 2, 10);
@@ -258,16 +290,20 @@ void test_destroy_idempotent(void)
     IntStorage_destroy(&storage);
     check_storage_invariants(&storage);
     check_storage_zero_state(&storage);
+    check_alloc(1, 0, 1);
 
     IntStorage_destroy(&storage);
     check_storage_invariants(&storage);
     check_storage_zero_state(&storage);
+    check_alloc(1, 0, 1);
 
     printf("[typed_storage]: test_destroy_idempotent passed.\n");
 }
 
-void test_init_alloc_failed(void)
+static void test_init_alloc_failed(void)
 {
+    alloc_stats_reset();
+
     IntStorage storage = {0};
 
     force_malloc_fail = 1;
@@ -275,14 +311,17 @@ void test_init_alloc_failed(void)
     force_malloc_fail = 0;
 
     CHECK(result == STORAGE_ALLOC_FAILED);
+    check_alloc(1, 0, 0);
     check_storage_invariants(&storage);
     check_storage_zero_state(&storage);
 
     printf("[typed_storage]: test_init_alloc_failed passed.\n");
 }
     
-void test_ensure_capacity_alloc_failed_preserves_elements(void)
+static void test_ensure_capacity_alloc_failed_preserves_elements(void)
 {
+    alloc_stats_reset();
+
     IntStorage storage = {0};
 
     StorageResult result = IntStorage_init(&storage, 5, 10);
@@ -303,6 +342,7 @@ void test_ensure_capacity_alloc_failed_preserves_elements(void)
     force_realloc_fail = 0;
 
     CHECK(result == STORAGE_ALLOC_FAILED);
+    check_alloc(1, 1, 0);
     check_storage_invariants(&storage);
     CHECK(storage.capacity == 5);
     CHECK(storage.max_capacity == 10);
@@ -317,15 +357,15 @@ void test_ensure_capacity_alloc_failed_preserves_elements(void)
     check_storage_invariants(&storage);
     check_storage_zero_state(&storage);
 
-    printf(
-        "[typed_storage]: \
-test_ensure_capacity_alloc_failed_preserves_elements \
-passed.\n"
-    );
+    printf("[typed_storage]: ");
+    printf("test_ensure_capacity_alloc_failed_preserves_elements");
+    printf("passed.\n");
 }
 
-void test_ensure_capacity_from_zero_alloc_failed(void)
+static void test_ensure_capacity_from_zero_alloc_failed(void)
 {
+    alloc_stats_reset();
+
     IntStorage storage = {0};
 
     StorageResult result = IntStorage_init(&storage, 0, 10);
@@ -337,7 +377,7 @@ void test_ensure_capacity_from_zero_alloc_failed(void)
 
     CHECK(result == STORAGE_ALLOC_FAILED);
     check_storage_invariants(&storage);
-
+    check_alloc(0, 1, 0);
     CHECK(storage.data == NULL);
     CHECK(storage.capacity == 0);
     CHECK(storage.max_capacity == 10);
@@ -345,11 +385,14 @@ void test_ensure_capacity_from_zero_alloc_failed(void)
     IntStorage_destroy(&storage);
     check_storage_zero_state(&storage);
 
-    printf("[typed_storage]: test_ensure_capacity_from_zero_alloc_failed passed.\n");
+    printf("[typed_storage]: ");
+    printf("test_ensure_capacity_from_zero_alloc_failed passed.\n");
 }
 
-void test_get_unchecked_valid(void)
+static void test_get_unchecked_valid(void)
 {
+    alloc_stats_reset();
+
     IntStorage storage = {0};
 
     StorageResult result = IntStorage_init(&storage, 2, 10);
@@ -364,6 +407,7 @@ void test_get_unchecked_valid(void)
 
     int *got = IntStorage_get_unchecked(&storage, 0);
 
+    check_alloc(1, 0, 0);
     CHECK(*got == 0);
     CHECK(got == old_data_0);
     CHECK(storage.data == old_data);
@@ -385,8 +429,10 @@ void test_get_unchecked_valid(void)
     printf("[typed_storage]: test_get_unchecked_valid passed.\n");
 }
 
-void test_get_const_unchecked_valid(void)
+static void test_get_const_unchecked_valid(void)
 {
+    alloc_stats_reset();
+
     IntStorage storage = {0};
 
     StorageResult result = IntStorage_init(&storage, 2, 10);
@@ -400,6 +446,7 @@ void test_get_const_unchecked_valid(void)
         const_storage, 1
     );
 
+    check_alloc(1, 0, 0);
     CHECK(got == &storage.data[1]);
     CHECK(*got == 84);
 
@@ -427,4 +474,15 @@ static void check_storage_zero_state(
     CHECK(storage->capacity == 0);
     CHECK(storage->max_capacity == 0);
     CHECK(storage->data == NULL);
+}
+
+static void check_alloc(
+    size_t malloc_count,
+    size_t realloc_count,
+    size_t free_count
+)
+{
+    CHECK(alloc_stats.malloc_calls == malloc_count);
+    CHECK(alloc_stats.realloc_calls == realloc_count);
+    CHECK(alloc_stats.free_calls == free_count);
 }
