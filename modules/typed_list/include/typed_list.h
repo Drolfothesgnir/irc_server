@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <assert.h>
 
 #include "typed_storage.h"
 
@@ -43,12 +44,24 @@ typedef enum {
  *  - The embedded storage exclusively owns its allocation according
  *    to the typed_storage module contract.
  *
+ *  - A list object must not be copied by value, except to transfer
+ *    ownership: after copying *src into a zero-state *dst, *src must
+ *    immediately be reset to ZERO STATE (storage in zero state and
+ *    len == 0). Pointers into the allocation remain valid.
+
  * CLIENT RESPONSIBILITIES:
- *  - Clients must preserve list invariants when
- *    accessing public fields directly.
+ *  - The client must:
+ *      - not modify any field of storage directly.
  *
- *  - Clients must not independently destroy or
- *    reinitialize the embedded storage object.
+ *      - not call Name##Storage_init() or Name##Storage_destroy()
+ *        on the embedded storage.
+ *
+ *      - not modify len directly and use clear() instead.
+ *
+ *  - Exception: ownership transfer, as described in OWNERSHIP,
+ *    requires resetting the source fields directly.
+ *
+ *  - The client may read and write elements in [0, len).
  */
 
 #define DECLARE_TYPED_LIST(Name, Type)                                  \
@@ -84,6 +97,8 @@ typedef struct {                                                        \
  * POST (LIST_ALLOC_FAILED):                                            \
  *  - list remains in zero state.                                       \
  *                                                                      \
+ *  - No memory is allocated or freed.                                  \
+ *                                                                      \
  * RESULT:                                                              \
  *  - STORAGE_OK             -> LIST_OK.                                \
  *  - STORAGE_INVALID_BOUNDS -> LIST_INVALID_BOUNDS.                    \
@@ -103,10 +118,7 @@ ListResult Name##_init(                                                 \
  *    invariants hold.                                                  \
  *                                                                      \
  * POST:                                                                \
- *  - list->storage satisfies the postconditions of                     \
- *    Name##Storage_destroy().                                          \
- *                                                                      \
- *  - list->len == 0.                                                   \
+ *  - list is in ZERO STATE.                                            \
  */                                                                     \
 void Name##_destroy(Name *list);                                        \
                                                                         \
@@ -134,7 +146,8 @@ static inline void Name##_clear(Name *list)                             \
                                                                         \
 /*                                                                      \
  * PRE:                                                                 \
- *  - list points to a valid, writable Name object.                     \
+ *  - list points to a valid, readable, writable Name object,           \
+ *    whose invariants hold.                                            \
  *                                                                      \
  * POST (LIST_OK):                                                      \
  *  - list->len == old(list->len).                                      \
@@ -142,6 +155,10 @@ static inline void Name##_clear(Name *list)                             \
  *  - list->storage.capacity - list->len >= additional.                 \
  *                                                                      \
  *  - Existing elements in [0, len) are preserved.                      \
+ *                                                                      \
+ *  - If old(storage.capacity) - old(len) >= additional:                \
+ *      - The entire list remains unchanged.                            \
+ *      - No memory is allocated or freed.                              \
  *                                                                      \
  *  - If storage growth was performed:                                  \
  *      - The STORAGE_OK postconditions of                              \
@@ -337,9 +354,6 @@ ListResult Name##_ensure_available(                                     \
     switch (res) {                                                      \
         case STORAGE_OK:                                                \
             return LIST_OK;                                             \
-                                                                        \
-        case STORAGE_MAX_CAPACITY:                                      \
-            return LIST_MAX_CAPACITY;                                   \
                                                                         \
         case STORAGE_ALLOC_FAILED:                                      \
             return LIST_ALLOC_FAILED;                                   \
