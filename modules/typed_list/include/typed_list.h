@@ -48,7 +48,7 @@ typedef enum {
  *    ownership: after copying *src into a zero-state *dst, *src must
  *    immediately be reset to ZERO STATE (storage in zero state and
  *    len == 0). Pointers into the allocation remain valid.
-
+ *
  * CLIENT RESPONSIBILITIES:
  *  - The client must:
  *      - not modify any field of storage directly.
@@ -62,6 +62,38 @@ typedef enum {
  *    requires resetting the source fields directly.
  *
  *  - The client may read and write elements in [0, len).
+ *
+ * USAGE:
+ *  - Put DECLARE_TYPED_LIST(Name, Type) in a header (with an
+ *    include guard) and DEFINE_TYPED_LIST(Name, Type) in exactly
+ *    one .c file. Note that there is no ';' after either macro call
+ *    calls. Putting a semicolon at the end of the call will raise
+ *    a compiler warning.
+ *
+ *  - DECLARE_TYPED_LIST(Name, Type) also declares the type
+ *    Name##Storage and its functions. These names must not be used
+ *    elsewhere, and DEFINE_TYPED_STORAGE(Name##Storage, Type) must not
+ *    be written separately (DEFINE_TYPED_LIST already contains it).
+ *
+ *  - The rules for Type follow the typed_storage module.
+ *
+ *  - Type must be a single identifier. Use a typedef for pointer,
+ *    function-pointer and array types.
+ *
+ *  - init(..., 0, 0) succeeds; the resulting list cannot grow.
+ *
+ *  - Example:
+ *      Name list = {0};
+ *      if (Name_init(&list, 16, 1024) != LIST_OK) { ... }
+ *
+ *      ListResult result = Name_ensure_available(&list, 42);
+ *
+ *      switch (result) { ... }
+ *
+ *      Type item = ...;
+ *      Name_push_unchecked(&list, item);
+ *
+ *      Name_destroy(&list);
  */
 
 #define DECLARE_TYPED_LIST(Name, Type)                                  \
@@ -195,7 +227,8 @@ ListResult Name##_ensure_available(                                     \
                                                                         \
 /*                                                                      \
  * PRE:                                                                 \
- *  - list points to a valid, readable, writable Name object.           \
+ *  - list points to a valid, readable, writable Name object,           \
+ *    whose invariants hold.                                            \
  *                                                                      \
  *  - list->len < list->storage.capacity.                               \
  *                                                                      \
@@ -231,7 +264,8 @@ static inline void Name##_push_unchecked(                               \
                                                                         \
 /*                                                                      \
  * PRE:                                                                 \
- *  - list is a valid, readable Name object.                            \
+ *  - list is a valid, readable, writable Name object,                  \
+ *    whose invariants hold.                                            \
  *                                                                      \
  *  - index < list->len.                                                \
  *                                                                      \
@@ -259,7 +293,7 @@ static inline Type *Name##_get_unchecked(                               \
                                                                         \
 /*                                                                      \
  * PRE:                                                                 \
- *  - list is a valid, readable Name object.                            \
+ *  - list is a valid, readable Name object, whose invariants hold.     \
  *                                                                      \
  *  - index < list->len.                                                \
  *                                                                      \

@@ -57,9 +57,21 @@ typedef enum {
  *    requires resetting the source fields directly.
  *
  * USAGE:
- *  - IntStorage storage = {0};
- *    StorageResult result = IntStorage_init(&storage, 10, 1024);
- *    if (result != STORAGE_OK) { ... }
+ *  - Put DECLARE_TYPED_STORAGE(Name, Type) in a header (with an
+ *    include guard) and DEFINE_TYPED_STORAGE(Name, Type) in exactly
+ *    one .c file. Note that there is no ';' after either macro call
+ *    Adding a semicolon after the call will raise a compiler warning.
+ *
+ *  - Type must be a single identifier. Use a typedef for pointer,
+ *    function-pointer and array types.
+ *
+ *  - init(..., 0, 0) succeeds; the resulting storage cannot grow.
+ *
+ *  - Example:
+ *      Name storage = {0};
+ *      if (Name_init(&storage, 16, 1024) != STORAGE_OK) { ... }
+ *      ...
+ *      Name_destroy(&storage);
  */
 
 #define DECLARE_TYPED_STORAGE(Name, Type)                               \
@@ -111,7 +123,7 @@ typedef struct {                                                        \
  * POST (STORAGE_INVALID_BOUNDS):                                       \
  *  - storage remains unchanged.                                        \
  *                                                                      \
- *  - No memory is allocated.                                           \
+ *  - No memory is allocated or freed.                                  \
  *                                                                      \
  * RESULT (in priority order):                                          \
  *  - If initial_capacity > max_capacity:                               \
