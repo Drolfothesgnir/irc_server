@@ -39,13 +39,7 @@ DEFINE_TYPED_STORAGE(IntStorage, int)
 /* Helpers */
 static void check_storage_invariants(const IntStorage *storage);
 static void check_storage_zero_state(const IntStorage *storage);
-static void check_alloc(
-    size_t malloc_count,
-    size_t realloc_count,
-    size_t free_count
-);
-static void check_no_alloc(void);
-static void force_alloc_fail(int fail);
+
 static int slot_value(size_t i);
 static void write_slots(IntStorage *storage, size_t from, size_t to);
 static void check_slots(const IntStorage *storage, size_t from, size_t to);
@@ -756,40 +750,6 @@ static void check_storage_zero_state(const IntStorage *storage)
     CHECK(storage->data == NULL);
     CHECK(storage->capacity == 0);
     CHECK(storage->max_capacity == 0);
-}
-
-/*
- * Checks allocator calls since the last alloc_stats_reset().
- * free_count counts non-NULL frees only.
- */
-static void check_alloc(
-    size_t malloc_count,
-    size_t realloc_count,
-    size_t free_count
-)
-{
-    CHECK(alloc_stats.malloc_calls == malloc_count);
-    CHECK(alloc_stats.realloc_calls == realloc_count);
-    CHECK(alloc_stats.free_calls == free_count);
-}
-
-/*
- * POST: "No memory is allocated or freed."
- */
-static void check_no_alloc(void)
-{
-    check_alloc(0, 0, 0);
-}
-
-/*
- * Makes every allocation fail, whichever function the implementation
- * uses (malloc for a fresh block, realloc for growth, or either one
- * when growing from NULL).
- */
-static void force_alloc_fail(int fail)
-{
-    force_malloc_fail = fail;
-    force_realloc_fail = fail;
 }
 
 /*

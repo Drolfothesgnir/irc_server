@@ -9,6 +9,8 @@
 DECLARE_TYPED_LIST(IntList, int)
 DEFINE_TYPED_LIST(IntList, int)
 
+#define INT_STORAGE_SIZE_LIMIT (SIZE_MAX / sizeof(int))
+
 typedef struct {
     size_t len;
     size_t capacity;
@@ -587,4 +589,9 @@ static void check_list_unchanged(const IntList *list, ListSnapshot old)
     CHECK(list->storage.capacity == old.capacity);
     CHECK(list->storage.max_capacity == old.max_capacity);
     CHECK(list->storage.data == old.data);
+}
+
+static void report_pass(const char *name)
+{
+    printf("[typed_list]: %s passed.\n", name);
 }

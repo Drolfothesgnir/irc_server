@@ -1,4 +1,5 @@
 #include "test_allocator.h"
+#include "test_assert.h"
 
 #include <stdlib.h>
 
@@ -13,6 +14,28 @@ int force_realloc_fail = 0;
 AllocStats alloc_stats = {0};
 
 void alloc_stats_reset(void) { alloc_stats = (AllocStats) {0}; }
+
+void force_alloc_fail(int fail)
+{
+    force_malloc_fail = fail;
+    force_realloc_fail = fail;
+}
+
+void check_alloc(
+    size_t malloc_count,
+    size_t realloc_count,
+    size_t free_count
+)
+{
+    CHECK(alloc_stats.malloc_calls == malloc_count);
+    CHECK(alloc_stats.realloc_calls == realloc_count);
+    CHECK(alloc_stats.free_calls == free_count);
+}
+
+void check_no_alloc(void)
+{
+    check_alloc(0, 0, 0);
+}
 
 void *__wrap_malloc(size_t size)
 {
