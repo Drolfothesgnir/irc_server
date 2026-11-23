@@ -27,12 +27,17 @@ static void init_list_with_two_items(
 static void destroy_list_and_check(IntList *list);
 static ListSnapshot snapshot_list(const IntList *list);
 static void check_list_unchanged(const IntList *list, ListSnapshot old);
+static void report_pass(const char *name);
 
+/* INIT */
 void test_init_valid(void);
 void test_init_invalid_bounds(void);
 void test_init_alloc_failed(void);
 void test_init_zero_capacity(void);
 void test_init_invalid_max_capacity(void);
+void test_init_zero_state_list_valid(void);
+/* INIT END */
+
 void test_destroy_valid(void);
 void test_ensure_available_enough_capacity(void);
 void test_ensure_available_from_zero_valid(void);
@@ -56,6 +61,8 @@ int main(void)
     test_init_alloc_failed();
     test_init_zero_capacity();
     test_init_invalid_max_capacity();
+    test_init_zero_state_list_valid();
+
     test_destroy_valid();
     test_ensure_available_enough_capacity();
     test_ensure_available_from_zero_valid();
@@ -75,54 +82,64 @@ int main(void)
     return 0;
 }
 
+/* INIT */
 void test_init_valid(void)
 {
     IntList list = {0};
 
+    alloc_stats_reset();
     ListResult result = IntList_init(&list, 2, 10);
 
     CHECK(result == LIST_OK);
     CHECK(list.len == 0);
     CHECK(list.storage.capacity == 2);
     CHECK(list.storage.max_capacity == 10);
+    check_alloc(1, 0, 0);
     CHECK(list.storage.data != NULL);
     check_list_invariants(&list);
 
     destroy_list_and_check(&list);
-    printf("[typed_list]: test_init_valid passed.\n");
+    report_pass(__func__);
 }
 
 void test_init_invalid_bounds(void)
 {
     IntList list = {0};
 
+    alloc_stats_reset();
     ListResult result = IntList_init(&list, 20, 10);
 
     CHECK(result == LIST_INVALID_BOUNDS);
     check_list_invariants(&list);
     check_list_zero_state(&list);
+    check_alloc(0, 0, 0);
 
-    printf("[typed_list]: test_init_invalid_bounds passed.\n");
+    report_pass(__func__);
 }
 
 void test_init_alloc_failed(void)
 {
     IntList list = {0};
 
-    force_malloc_fail = 1;
+    alloc_stats_reset();
+
+    force_alloc_fail(1);
     ListResult result = IntList_init(&list, 2, 10);
-    force_malloc_fail = 0;
+    force_alloc_fail(0);
 
     CHECK(result == LIST_ALLOC_FAILED);
     check_list_invariants(&list);
     check_list_zero_state(&list);
+    check_alloc(1, 0, 0);
 
-    printf("[typed_list]: test_init_alloc_failed passed.\n");
+    report_pass(__func__);
 }
 
 void test_init_zero_capacity(void)
 {
     IntList list = {0};
+
+    alloc_stats_reset();
 
     ListResult result = IntList_init(&list, 0, 10);
 
@@ -134,7 +151,10 @@ void test_init_zero_capacity(void)
     check_list_invariants(&list);
 
     destroy_list_and_check(&list);
-    printf("[typed_list]: test_init_zero_capacity passed.\n");
+
+    check_alloc(0, 0, 0);
+
+    report_pass(__func__);
 }
 
 void test_init_invalid_max_capacity(void)
@@ -145,15 +165,37 @@ void test_init_invalid_max_capacity(void)
     if (sizeof(int) == 1)
         return;
 
-    size_t invalid_max = SIZE_MAX / sizeof(int) + 1;
+    alloc_stats_reset();
+
+    size_t invalid_max = INT_STORAGE_SIZE_LIMIT + 1;
     ListResult result = IntList_init(&list, 0, invalid_max);
 
     CHECK(result == LIST_INVALID_BOUNDS);
     check_list_invariants(&list);
     check_list_zero_state(&list);
 
-    printf("[typed_list]: test_init_invalid_max_capacity passed.\n");
+    check_alloc(0, 0, 0);
+
+    report_pass(__func__);
 }
+
+void test_init_zero_state_list_valid(void)
+{
+    IntList list = {0};
+
+    alloc_stats_reset();
+
+    ListResult result = IntList_init(&list, 0, 0);
+
+    CHECK(result == LIST_OK);
+    check_list_invariants(&list);
+    check_list_zero_state(&list);
+
+    check_alloc(0, 0, 0);
+
+    report_pass(__func__);
+}
+/* INT END */
 
 void test_destroy_valid(void)
 {

@@ -22,20 +22,26 @@ void alloc_stats_reset(void);
  */
 void force_alloc_fail(int fail);
 
+void check_alloc_at(
+    const char *file,
+    int line,
+    size_t malloc_calls,
+    size_t realloc_calls,
+    size_t free_calls
+);
+
 /*
  * Checks allocator calls since the last alloc_stats_reset().
- * free_count counts non-NULL frees only.
+ * free_calls counts non-NULL frees only.
  */
-void check_alloc(
-    size_t malloc_count,
-    size_t realloc_count,
-    size_t free_count
-);
+#define check_alloc(malloc_calls, realloc_calls, free_calls)            \
+    check_alloc_at(__FILE__, __LINE__,                                  \
+                    (malloc_calls), (realloc_calls), (free_calls))
 
 /*
  * POST: "No memory is allocated or freed."
  */
-void check_no_alloc(void);
+#define check_no_alloc() check_alloc(0, 0, 0)
 
 void *__wrap_malloc(size_t size);
 void *__wrap_realloc(void *ptr, size_t size);

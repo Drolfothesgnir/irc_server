@@ -1,7 +1,8 @@
-#include "test_allocator.h"
-#include "test_assert.h"
-
 #include <stdlib.h>
+#include <stdio.h>
+
+#include "test_allocator.h"
+
 
 // Linker provides these due to --wrap
 void *__real_malloc(size_t size);
@@ -21,20 +22,32 @@ void force_alloc_fail(int fail)
     force_realloc_fail = fail;
 }
 
-void check_alloc(
-    size_t malloc_count,
-    size_t realloc_count,
-    size_t free_count
+void check_alloc_at(
+    const char *file,
+    int line,
+    size_t malloc_calls,
+    size_t realloc_calls,
+    size_t free_calls
 )
 {
-    CHECK(alloc_stats.malloc_calls == malloc_count);
-    CHECK(alloc_stats.realloc_calls == realloc_count);
-    CHECK(alloc_stats.free_calls == free_count);
-}
+    if (alloc_stats.malloc_calls == malloc_calls &&
+        alloc_stats.realloc_calls == realloc_calls &&
+        alloc_stats.free_calls == free_calls)
+        return;
 
-void check_no_alloc(void)
-{
-    check_alloc(0, 0, 0);
+    fprintf(
+        stderr,
+        "CHECK FAILED: %s:%d: allocator calls "
+        "(malloc, realloc, free): expected (%zu, %zu, %zu), "
+        "got: (%zu, %zu, %zu)\n",
+        file, line,
+        malloc_calls, realloc_calls, free_calls,
+        alloc_stats.malloc_calls,
+        alloc_stats.realloc_calls,
+        alloc_stats.free_calls
+    );
+
+    exit(EXIT_FAILURE);
 }
 
 void *__wrap_malloc(size_t size)
