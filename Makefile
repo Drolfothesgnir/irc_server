@@ -1,12 +1,15 @@
 CC = gcc 
 CFLAGS = -Wall -Wextra -Wpedantic -std=c99 
 CFLAGS += -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
+CFALGS += -fno-sanitize-recover=all
+
+TEST_CFLAGS = -fno-builtin-malloc -fno-builtin-realloc -fno-builtin-free
 
 DEPFLAGS = -MMD -MP
+
 LDFLAGS = -fsanitize=address,undefined
-WRAP_LDFLAGS = -Wl,--wrap=malloc -fno-builtin-malloc
-WRAP_LDFLAGS += -Wl,--wrap=realloc -fno-builtin-realloc
-WRAP_LDFLAGS += -Wl,--wrap=free -fno-builtin-free
+
+WRAP_LDFLAGS = -Wl,--wrap=malloc -Wl,--wrap=realloc -Wl,--wrap=free 
 
 MODULE_SRCS :=
 INC_DIRS := -Iinclude
@@ -24,6 +27,8 @@ TEST_SUPPORT_SRCS += tests/support/test_allocator.c
 
 TEST_BINS := $(TEST_SRCS:.c=.out)
 
+TEST_OBJS := $(TEST_SRCS:.c=.o) $(TEST_SUPPORT_SRCS:.c=.o)
+
 MODULE_OBJS := $(MODULE_SRCS:.c=.o)
 
 app.out: src/main.o $(MODULE_OBJS)
@@ -31,11 +36,11 @@ app.out: src/main.o $(MODULE_OBJS)
 
 test: $(TEST_BINS)
 	@for t in $(TEST_BINS); do \
-		printf '\n=== Running $t ===\n' "$$t"; \
+		printf '\n=== Running %s ===\n' "$$t"; \
 		./$$t || exit 1; \
 	done
 
-%.o: %.c
+%.o: %.c Makefile
 	$(CC) $(CFLAGS) $(DEPFLAGS) $(INC_DIRS) -c $< -o $@
 
 -include $(MODULE_SRCS:.c=.d)
@@ -46,7 +51,9 @@ test: $(TEST_BINS)
 clean:
 	rm -f app.out $(TEST_BINS) `find . -name "*.o" -o -name "*.d"`
 
-$(TEST_BINS): %.out: %.o $(TEST_SUPPORT_SRCS:.c=.o)
+$(TEST_OBJS): CFLAGS += $(TEST_CFLAGS)
+
+$(TEST_BINS): %.out: %.o $(TEST_SUPPORT_SRCS)
 	$(CC) $^ $(LDFLAGS) $(WRAP_LDFLAGS) -o $@
 	
 .PHONY: test clean

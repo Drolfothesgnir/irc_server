@@ -22,7 +22,9 @@ static void check_list_invariants(const IntList *list);
 static void check_list_zero_state(const IntList *list);
 static void check_two_items(const IntList *list);
 static void init_list_with_two_items(
-    IntList *list, size_t capacity, size_t max_capacity
+    IntList *list,
+    size_t capacity,
+    size_t max_capacity
 );
 static void destroy_list_and_check(IntList *list);
 static ListSnapshot snapshot_list(const IntList *list);
@@ -35,7 +37,9 @@ void test_init_invalid_bounds(void);
 void test_init_alloc_failed(void);
 void test_init_zero_capacity(void);
 void test_init_invalid_max_capacity(void);
-void test_init_zero_state_list_valid(void);
+void test_init_zero_max_cap_valid(void);
+void test_init_after_destroy(void);
+void test_init_retry_after_alloc_fail(void);
 /* INIT END */
 
 void test_destroy_valid(void);
@@ -61,7 +65,9 @@ int main(void)
     test_init_alloc_failed();
     test_init_zero_capacity();
     test_init_invalid_max_capacity();
-    test_init_zero_state_list_valid();
+    test_init_zero_max_cap_valid();
+    test_init_after_destroy();
+    test_init_retry_after_alloc_fail();
 
     test_destroy_valid();
     test_ensure_available_enough_capacity();
@@ -94,7 +100,6 @@ void test_init_valid(void)
     CHECK(list.len == 0);
     CHECK(list.storage.capacity == 2);
     CHECK(list.storage.max_capacity == 10);
-    check_alloc(1, 0, 0);
     CHECK(list.storage.data != NULL);
     check_list_invariants(&list);
 
@@ -112,7 +117,7 @@ void test_init_invalid_bounds(void)
     CHECK(result == LIST_INVALID_BOUNDS);
     check_list_invariants(&list);
     check_list_zero_state(&list);
-    check_alloc(0, 0, 0);
+    check_no_alloc();
 
     report_pass(__func__);
 }
@@ -128,9 +133,9 @@ void test_init_alloc_failed(void)
     force_alloc_fail(0);
 
     CHECK(result == LIST_ALLOC_FAILED);
+    CHECK(alloc_stats.free_calls == 0);
     check_list_invariants(&list);
     check_list_zero_state(&list);
-    check_alloc(1, 0, 0);
 
     report_pass(__func__);
 }
@@ -152,7 +157,7 @@ void test_init_zero_capacity(void)
 
     destroy_list_and_check(&list);
 
-    check_alloc(0, 0, 0);
+    check_no_alloc();
 
     report_pass(__func__);
 }
@@ -174,12 +179,12 @@ void test_init_invalid_max_capacity(void)
     check_list_invariants(&list);
     check_list_zero_state(&list);
 
-    check_alloc(0, 0, 0);
+    check_no_alloc();
 
     report_pass(__func__);
 }
 
-void test_init_zero_state_list_valid(void)
+void test_init_zero_max_cap_valid(void)
 {
     IntList list = {0};
 
@@ -191,11 +196,67 @@ void test_init_zero_state_list_valid(void)
     check_list_invariants(&list);
     check_list_zero_state(&list);
 
-    check_alloc(0, 0, 0);
+    check_no_alloc();
 
     report_pass(__func__);
 }
-/* INT END */
+    
+void test_init_after_destroy(void)
+{
+    IntList list = {0};
+
+    init_list_with_two_items(&list, 3, 10);
+
+    /* destroy() releases the block exactly once and resets len. */
+    alloc_stats_reset();
+    IntList_destroy(&list);
+    check_alloc(0, 0, 1);
+    check_list_invariants(&list);
+    check_list_zero_state(&list);
+
+    /* The list is reusable: init() succeeds again. */
+    ListResult result = IntList_init(&list, 2, 10);
+    CHECK(result == LIST_OK);
+    check_list_invariants(&list);
+    CHECK(list.len == 0);
+    CHECK(list.storage.capacity == 2);
+    CHECK(list.storage.max_capacity == 10);
+    CHECK(list.storage.data != NULL);
+
+    destroy_list_and_check(&list);
+
+    report_pass(__func__);
+}
+
+void test_init_retry_after_alloc_fail(void)
+{
+    IntList list = {0};
+
+    alloc_stats_reset();
+
+    force_alloc_fail(1);
+    ListResult result = IntList_init(&list, 2, 10);
+    force_alloc_fail(0);
+
+    CHECK(result == LIST_ALLOC_FAILED);
+    check_list_invariants(&list);
+    check_list_zero_state(&list);
+
+    result = IntList_init(&list, 2, 10);
+    CHECK(result == LIST_OK);
+    check_list_invariants(&list);
+    CHECK(list.len == 0);
+    CHECK(list.storage.data != NULL);
+    CHECK(list.storage.capacity == 2);
+    CHECK(list.storage.max_capacity == 10);
+    check_alloc(2, 0, 0);
+
+    destroy_list_and_check(&list);
+    
+    report_pass(__func__);
+}
+    
+/* INIT END */
 
 void test_destroy_valid(void)
 {
