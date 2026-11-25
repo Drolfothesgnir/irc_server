@@ -50,8 +50,9 @@ void test_init_retry_after_alloc_fail(void);
 /* DESTROY */
 void test_destroy_non_empty(void);
 void test_destroy_zero_state_list(void);
-// void test_destroy_idempotent(void);
-// void test_destroy_zero_cap(void);
+void test_destroy_idempotent(void);
+void test_destroy_zero_cap(void);
+void test_destroy_after_growth(void);
 /* DESTROY END */
 
 void test_ensure_available_enough_capacity(void);
@@ -82,7 +83,9 @@ int main(void)
 
     test_destroy_non_empty();
     test_destroy_zero_state_list();
-    // test_destroy_idempotent();
+    test_destroy_idempotent();
+    test_destroy_zero_cap();
+    test_destroy_after_growth();
 
     test_ensure_available_enough_capacity();
     test_ensure_available_from_zero_valid();
@@ -294,35 +297,74 @@ void test_destroy_zero_state_list(void)
 
     check_list_invariants(&list);
     check_list_zero_state(&list);
-    check_alloc(0, 0, 0);
+    check_no_alloc();
+
+    report_pass(__func__);
+}
+
+void test_destroy_idempotent(void)
+{
+    IntList list = {0};
+ 
+    init_list_with_two_items(&list, 2, 10);
+
+    alloc_stats_reset();
+
+    IntList_destroy(&list);
+    check_list_invariants(&list);
+    check_list_zero_state(&list);
+    check_alloc(0, 0, 1);
+
+    alloc_stats_reset();
+
+    IntList_destroy(&list);
+    check_list_invariants(&list);
+    check_list_zero_state(&list);
+    check_no_alloc();
+
+    report_pass(__func__);
+}
+    
+void test_destroy_zero_cap(void)
+{
+    IntList list = {0};
+
+    ListResult result = IntList_init(&list, 0, 10);
+    CHECK(result == LIST_OK);
+    CHECK(list.storage.data == NULL);
+    CHECK(list.storage.max_capacity == 10);
+
+    alloc_stats_reset();
+
+    IntList_destroy(&list);
+    check_list_invariants(&list);
+    check_list_zero_state(&list);
+    check_no_alloc();
+
+    report_pass(__func__);
+}
+
+void test_destroy_after_growth(void)
+{
+    IntList list = {0};
+
+    init_list_with_two_items(&list, 2, 10);
+
+    alloc_stats_reset();
+    ListResult result = IntList_ensure_available(&list, 8);
+    check_alloc(0, 1, 0);
+    CHECK(result == LIST_OK);
+    CHECK(list.storage.capacity == 10);
+    
+    alloc_stats_reset();
+    IntList_destroy(&list);
+    check_alloc(0, 0, 1);
+    check_list_invariants(&list);
+    check_list_zero_state(&list);
 
     report_pass(__func__);
 }
 /* DESTROY END */
-
-void test_destroy_valid(void)
-{
-    IntList list = {0};
-
-    /* Destroying zero state. */
-    IntList_destroy(&list);
-    check_list_invariants(&list);
-    check_list_zero_state(&list);
-
-    /* Destroying a populated list. */
-    init_list_with_two_items(&list, 2, 10);
-    CHECK(list.len == 2);
-    IntList_destroy(&list);
-    check_list_invariants(&list);
-    check_list_zero_state(&list);
-
-    /* Repeated destruction is idempotent. */
-    IntList_destroy(&list);
-    check_list_invariants(&list);
-    check_list_zero_state(&list);
-
-    printf("[typed_list]: test_destroy_valid passed.\n");
-}
 
 void test_ensure_available_enough_capacity(void)
 {
