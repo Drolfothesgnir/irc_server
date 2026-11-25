@@ -11,6 +11,11 @@ DEFINE_TYPED_LIST(IntList, int)
 
 #define INT_STORAGE_SIZE_LIMIT (SIZE_MAX / sizeof(int))
 
+/* The size-limit test needs SIZE_MAX / sizeof(int) + 1 not to wrap
+ * around to 0, which requires sizeof(int) > 1. A false condition
+ * makes the array size -1, which is a compile error. */
+typedef char assert_int_wider_than_char[(sizeof(int) > 1) ? 1 : -1];
+
 typedef struct {
     size_t len;
     size_t capacity;
@@ -42,7 +47,13 @@ void test_init_after_destroy(void);
 void test_init_retry_after_alloc_fail(void);
 /* INIT END */
 
-void test_destroy_valid(void);
+/* DESTROY */
+void test_destroy_non_empty(void);
+void test_destroy_zero_state_list(void);
+// void test_destroy_idempotent(void);
+// void test_destroy_zero_cap(void);
+/* DESTROY END */
+
 void test_ensure_available_enough_capacity(void);
 void test_ensure_available_from_zero_valid(void);
 void test_ensure_available_resize_valid(void);
@@ -69,7 +80,10 @@ int main(void)
     test_init_after_destroy();
     test_init_retry_after_alloc_fail();
 
-    test_destroy_valid();
+    test_destroy_non_empty();
+    test_destroy_zero_state_list();
+    // test_destroy_idempotent();
+
     test_ensure_available_enough_capacity();
     test_ensure_available_from_zero_valid();
     test_ensure_available_resize_valid();
@@ -166,10 +180,6 @@ void test_init_invalid_max_capacity(void)
 {
     IntList list = {0};
 
-    /* No unrepresentable element count exists if sizeof(int) == 1. */
-    if (sizeof(int) == 1)
-        return;
-
     alloc_stats_reset();
 
     size_t invalid_max = INT_STORAGE_SIZE_LIMIT + 1;
@@ -257,6 +267,38 @@ void test_init_retry_after_alloc_fail(void)
 }
     
 /* INIT END */
+
+/* DESTROY */
+void test_destroy_non_empty(void)
+{
+    IntList list = {0};
+ 
+    init_list_with_two_items(&list, 2, 10);
+
+    alloc_stats_reset();
+
+    IntList_destroy(&list);
+    check_list_invariants(&list);
+    check_list_zero_state(&list);
+    check_alloc(0, 0, 1);
+
+    report_pass(__func__);
+}
+
+void test_destroy_zero_state_list(void)
+{
+    IntList list = {0};
+
+    alloc_stats_reset();
+    IntList_destroy(&list);
+
+    check_list_invariants(&list);
+    check_list_zero_state(&list);
+    check_alloc(0, 0, 0);
+
+    report_pass(__func__);
+}
+/* DESTROY END */
 
 void test_destroy_valid(void)
 {

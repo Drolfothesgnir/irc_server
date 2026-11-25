@@ -151,6 +151,12 @@ ListResult Name##_init(                                                 \
  *                                                                      \
  * POST:                                                                \
  *  - list is in ZERO STATE.                                            \
+ *                                                                      \
+ *  - If old(list->storage.data) != NULL:                               \
+ *      - The allocation is freed.                                      \
+ *                                                                      \
+ *      - all previously obtained pointers into that allocation         \
+ *        are invalidated.                                              \
  */                                                                     \
 void Name##_destroy(Name *list);                                        \
                                                                         \
