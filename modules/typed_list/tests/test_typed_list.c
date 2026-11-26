@@ -55,14 +55,19 @@ void test_destroy_zero_cap(void);
 void test_destroy_after_growth(void);
 /* DESTROY END */
 
+/* ENSURE AVAILABLE */
 void test_ensure_available_enough_capacity(void);
 void test_ensure_available_from_zero_valid(void);
 void test_ensure_available_resize_valid(void);
-void test_ensure_available_max_capacity(void);
+void test_ensure_available_huge_additional(void);
+void test_ensure_available_one_past_max(void);
 void test_ensure_available_alloc_failed(void);
 void test_ensure_available_zero_additional(void);
 void test_ensure_available_from_zero_alloc_failed(void);
 void test_ensure_available_exact_max_capacity(void);
+void test_ensure_available_retry_after_alloc_fail(void);
+/* ENSURE AVAILABLE END */
+
 void test_push_unchecked_valid(void);
 void test_push_unchecked_preserves_elements(void);
 void test_get_unchecked_valid(void);
@@ -90,11 +95,14 @@ int main(void)
     test_ensure_available_enough_capacity();
     test_ensure_available_from_zero_valid();
     test_ensure_available_resize_valid();
-    test_ensure_available_max_capacity();
+    test_ensure_available_huge_additional();
+    test_ensure_available_one_past_max();
     test_ensure_available_alloc_failed();
     test_ensure_available_zero_additional();
     test_ensure_available_from_zero_alloc_failed();
     test_ensure_available_exact_max_capacity();
+    test_ensure_available_retry_after_alloc_fail();
+
     test_push_unchecked_valid();
     test_push_unchecked_preserves_elements();
     test_get_unchecked_valid();
@@ -352,7 +360,6 @@ void test_destroy_after_growth(void)
 
     alloc_stats_reset();
     ListResult result = IntList_ensure_available(&list, 8);
-    check_alloc(0, 1, 0);
     CHECK(result == LIST_OK);
     CHECK(list.storage.capacity == 10);
     
@@ -366,12 +373,14 @@ void test_destroy_after_growth(void)
 }
 /* DESTROY END */
 
+/* ENSURE AVAILABLE */
 void test_ensure_available_enough_capacity(void)
 {
     IntList list = {0};
     init_list_with_two_items(&list, 5, 10);
     ListSnapshot old = snapshot_list(&list);
 
+    alloc_stats_reset();
     ListResult result = IntList_ensure_available(&list, 3);
 
     CHECK(result == LIST_OK);
@@ -379,9 +388,11 @@ void test_ensure_available_enough_capacity(void)
     check_list_unchanged(&list, old);
     CHECK(list.storage.capacity - list.len >= 3);
     check_two_items(&list);
+    check_no_alloc();
 
     destroy_list_and_check(&list);
-    printf("[typed_list]: test_ensure_available_enough_capacity passed.\n");
+
+    report_pass(__func__);
 }
 
 void test_ensure_available_from_zero_valid(void)
@@ -390,6 +401,7 @@ void test_ensure_available_from_zero_valid(void)
     ListResult result = IntList_init(&list, 0, 10);
     CHECK(result == LIST_OK);
 
+    alloc_stats_reset();
     result = IntList_ensure_available(&list, 5);
 
     CHECK(result == LIST_OK);
@@ -398,9 +410,14 @@ void test_ensure_available_from_zero_valid(void)
     CHECK(list.storage.capacity - list.len >= 5);
     CHECK(list.storage.max_capacity == 10);
     CHECK(list.storage.data != NULL);
+    // Not using check_alloc because it checks
+    // specific system calls while the contract doesn't
+    // specify the method which the function uses to
+    // maintain allocation/growth.
 
     destroy_list_and_check(&list);
-    printf("[typed_list]: test_ensure_available_from_zero_valid passed.\n");
+
+    report_pass(__func__);
 }
 
 void test_ensure_available_resize_valid(void)
@@ -413,6 +430,7 @@ void test_ensure_available_resize_valid(void)
     size_t old_cap = list.storage.capacity;
     size_t old_max_cap = list.storage.max_capacity;
 
+    alloc_stats_reset();
     ListResult result = IntList_ensure_available(&list, 10);
 
     CHECK(result == LIST_OK);
@@ -425,24 +443,64 @@ void test_ensure_available_resize_valid(void)
     check_two_items(&list);
 
     destroy_list_and_check(&list);
-    printf("[typed_list]: test_ensure_available_resize_valid passed.\n");
+
+    report_pass(__func__);
 }
 
-void test_ensure_available_max_capacity(void)
+/*
+ * additional is so large that len + additional overflows size_t.
+ * The list must report LIST_MAX_CAPACITY and change nothing.
+ */
+void test_ensure_available_huge_additional(void)
 {
     IntList list = {0};
     init_list_with_two_items(&list, 2, 10);
     ListSnapshot old = snapshot_list(&list);
 
-    ListResult result = IntList_ensure_available(&list, 10);
+    alloc_stats_reset();
+    ListResult result = IntList_ensure_available(&list, SIZE_MAX);
 
     CHECK(result == LIST_MAX_CAPACITY);
     check_list_invariants(&list);
     check_list_unchanged(&list, old);
     check_two_items(&list);
+    check_no_alloc();
+
+    alloc_stats_reset();
+    result = IntList_ensure_available(&list, SIZE_MAX - 1);
+
+    CHECK(result == LIST_MAX_CAPACITY);
+    check_list_unchanged(&list, old);
+    check_no_alloc();
 
     destroy_list_and_check(&list);
-    printf("[typed_list]: test_ensure_available_max_capacity passed.\n");
+
+    report_pass(__func__);
+}
+
+/*
+ * max_capacity - len + 1 is the smallest request that must fail.
+ * Together with test_ensure_available_exact_max_capacity (which asks
+ * for max_capacity - len and must succeed) this pins the boundary.
+ */
+void test_ensure_available_one_past_max(void)
+{
+    IntList list = {0};
+    init_list_with_two_items(&list, 2, 10);
+    ListSnapshot old = snapshot_list(&list);
+
+    alloc_stats_reset();
+    ListResult result = IntList_ensure_available(&list, 9);
+
+    CHECK(result == LIST_MAX_CAPACITY);
+    check_list_invariants(&list);
+    check_list_unchanged(&list, old);
+    check_two_items(&list);
+    check_no_alloc();
+
+    destroy_list_and_check(&list);
+
+    report_pass(__func__);
 }
 
 void test_ensure_available_alloc_failed(void)
@@ -451,17 +509,20 @@ void test_ensure_available_alloc_failed(void)
     init_list_with_two_items(&list, 2, 10);
     ListSnapshot old = snapshot_list(&list);
 
-    force_realloc_fail = 1;
+    alloc_stats_reset();
+    force_alloc_fail(1);
     ListResult result = IntList_ensure_available(&list, 8);
-    force_realloc_fail = 0;
+    force_alloc_fail(0);
 
     CHECK(result == LIST_ALLOC_FAILED);
     check_list_invariants(&list);
     check_list_unchanged(&list, old);
     check_two_items(&list);
+    CHECK(alloc_stats.free_calls == 0);
 
     destroy_list_and_check(&list);
-    printf("[typed_list]: test_ensure_available_alloc_failed passed.\n");
+
+    report_pass(__func__);
 }
 
 void test_ensure_available_zero_additional(void)
@@ -470,15 +531,18 @@ void test_ensure_available_zero_additional(void)
     init_list_with_two_items(&list, 2, 10);
     ListSnapshot old = snapshot_list(&list);
 
+    alloc_stats_reset();
     ListResult result = IntList_ensure_available(&list, 0);
 
     CHECK(result == LIST_OK);
     check_list_invariants(&list);
     check_list_unchanged(&list, old);
     check_two_items(&list);
+    check_no_alloc();
 
     destroy_list_and_check(&list);
-    printf("[typed_list]: test_ensure_available_zero_additional passed.\n");
+
+    report_pass(__func__);
 }
 
 void test_ensure_available_from_zero_alloc_failed(void)
@@ -493,19 +557,19 @@ void test_ensure_available_from_zero_alloc_failed(void)
     CHECK(list.storage.capacity == 0);
     CHECK(list.storage.max_capacity == 10);
 
-    force_realloc_fail = 1;
+    alloc_stats_reset();
+    force_alloc_fail(1);
     result = IntList_ensure_available(&list, 5);
-    force_realloc_fail = 0;
+    force_alloc_fail(0);
 
     CHECK(result == LIST_ALLOC_FAILED);
     check_list_invariants(&list);
     check_list_unchanged(&list, old);
+    CHECK(alloc_stats.free_calls == 0);
 
     destroy_list_and_check(&list);
-    printf(
-        "[typed_list]: "
-        "test_ensure_available_from_zero_alloc_failed passed.\n"
-    );
+
+    report_pass(__func__);
 }
 
 void test_ensure_available_exact_max_capacity(void)
@@ -513,6 +577,7 @@ void test_ensure_available_exact_max_capacity(void)
     IntList list = {0};
     init_list_with_two_items(&list, 2, 10);
     
+    alloc_stats_reset();
     ListResult result = IntList_ensure_available(&list, 8);
     
     CHECK(result == LIST_OK);
@@ -520,14 +585,49 @@ void test_ensure_available_exact_max_capacity(void)
     CHECK(list.storage.capacity == 10);
     CHECK(list.storage.max_capacity == 10);
     check_two_items(&list);
+    CHECK(alloc_stats.free_calls == 0);
 
     destroy_list_and_check(&list);
-    printf(
-        "[typed_list]: "
-        "test_ensure_available_exact_max_capacity passed.\n"
-    );
+
+    report_pass(__func__);
 }
 
+void test_ensure_available_retry_after_alloc_fail(void)
+{
+    IntList list = {0};
+    init_list_with_two_items(&list, 2, 10);
+    ListSnapshot old = snapshot_list(&list);
+    
+    alloc_stats_reset();
+    force_alloc_fail(1);
+    ListResult result = IntList_ensure_available(&list, 5);
+    force_alloc_fail(0);
+
+    CHECK(result == LIST_ALLOC_FAILED);
+    check_list_invariants(&list);
+    check_list_unchanged(&list, old);
+    check_two_items(&list);
+    CHECK(alloc_stats.free_calls == 0);
+
+    alloc_stats_reset();
+    result = IntList_ensure_available(&list, 5);
+    
+    CHECK(result == LIST_OK);
+    check_list_invariants(&list);
+    check_two_items(&list);
+    CHECK(list.len == old.len);
+    CHECK(list.storage.data != NULL);
+    CHECK(list.storage.capacity > old.capacity);
+    CHECK(list.storage.max_capacity == old.max_capacity);
+    CHECK(alloc_stats.free_calls == 0);
+
+    destroy_list_and_check(&list);
+
+    report_pass(__func__);
+}
+
+/* ENSURE AVAILABLE END */
+    
 void test_push_unchecked_valid(void)
 {
     IntList list = {0};
