@@ -37,43 +37,53 @@ static void check_list_unchanged(const IntList *list, ListSnapshot old);
 static void report_pass(const char *name);
 
 /* INIT */
-void test_init_valid(void);
-void test_init_invalid_bounds(void);
-void test_init_alloc_failed(void);
-void test_init_zero_capacity(void);
-void test_init_invalid_max_capacity(void);
-void test_init_zero_max_cap_valid(void);
-void test_init_after_destroy(void);
-void test_init_retry_after_alloc_fail(void);
+static void test_init_valid(void);
+static void test_init_invalid_bounds(void);
+static void test_init_alloc_failed(void);
+static void test_init_zero_capacity(void);
+static void test_init_invalid_max_capacity(void);
+static void test_init_zero_max_cap_valid(void);
+static void test_init_after_destroy(void);
+static void test_init_retry_after_alloc_fail(void);
 /* INIT END */
 
 /* DESTROY */
-void test_destroy_non_empty(void);
-void test_destroy_zero_state_list(void);
-void test_destroy_idempotent(void);
-void test_destroy_zero_cap(void);
-void test_destroy_after_growth(void);
+static void test_destroy_non_empty(void);
+static void test_destroy_zero_state_list(void);
+static void test_destroy_idempotent(void);
+static void test_destroy_zero_cap(void);
+static void test_destroy_after_growth(void);
 /* DESTROY END */
 
 /* ENSURE AVAILABLE */
-void test_ensure_available_enough_capacity(void);
-void test_ensure_available_from_zero_valid(void);
-void test_ensure_available_resize_valid(void);
-void test_ensure_available_huge_additional(void);
-void test_ensure_available_one_past_max(void);
-void test_ensure_available_alloc_failed(void);
-void test_ensure_available_zero_additional(void);
-void test_ensure_available_from_zero_alloc_failed(void);
-void test_ensure_available_exact_max_capacity(void);
-void test_ensure_available_retry_after_alloc_fail(void);
+static void test_ensure_available_enough_capacity(void);
+static void test_ensure_available_from_zero_valid(void);
+static void test_ensure_available_resize_valid(void);
+static void test_ensure_available_huge_additional(void);
+static void test_ensure_available_one_past_max(void);
+static void test_ensure_available_alloc_failed(void);
+static void test_ensure_available_zero_additional(void);
+static void test_ensure_available_from_zero_alloc_failed(void);
+static void test_ensure_available_exact_max_capacity(void);
+static void test_ensure_available_retry_after_alloc_fail(void);
 /* ENSURE AVAILABLE END */
 
-void test_push_unchecked_valid(void);
-void test_push_unchecked_preserves_elements(void);
-void test_get_unchecked_valid(void);
-void test_get_const_unchecked_valid(void);
-void test_clear_no_op(void);
-void test_clear_preserves_elements(void);
+/* PUSH UNCHECKED */
+static void test_push_unchecked_valid(void);
+static void test_push_unchecked_preserves_elements(void);
+static void test_push_unchecked_max_cap_item(void);
+static void test_push_unchecked_after_ensure_available(void);
+/* PUSH UNCHECKED END */
+
+/* GET UNCHECKED */
+static void test_get_unchecked_valid(void);
+static void test_get_const_unchecked_valid(void);
+/* GET UNCHECKED END */
+
+/* CLEAR */
+static void test_clear_no_op(void);
+static void test_clear_preserves_elements(void);
+/* CLEAR END */
 
 int main(void)
 {
@@ -105,6 +115,9 @@ int main(void)
 
     test_push_unchecked_valid();
     test_push_unchecked_preserves_elements();
+    test_push_unchecked_max_cap_item();
+    test_push_unchecked_after_ensure_available();
+
     test_get_unchecked_valid();
     test_get_const_unchecked_valid();
     test_clear_no_op();
@@ -114,7 +127,7 @@ int main(void)
 }
 
 /* INIT */
-void test_init_valid(void)
+static void test_init_valid(void)
 {
     IntList list = {0};
 
@@ -132,7 +145,7 @@ void test_init_valid(void)
     report_pass(__func__);
 }
 
-void test_init_invalid_bounds(void)
+static void test_init_invalid_bounds(void)
 {
     IntList list = {0};
 
@@ -147,7 +160,7 @@ void test_init_invalid_bounds(void)
     report_pass(__func__);
 }
 
-void test_init_alloc_failed(void)
+static void test_init_alloc_failed(void)
 {
     IntList list = {0};
 
@@ -165,7 +178,7 @@ void test_init_alloc_failed(void)
     report_pass(__func__);
 }
 
-void test_init_zero_capacity(void)
+static void test_init_zero_capacity(void)
 {
     IntList list = {0};
 
@@ -187,7 +200,7 @@ void test_init_zero_capacity(void)
     report_pass(__func__);
 }
 
-void test_init_invalid_max_capacity(void)
+static void test_init_invalid_max_capacity(void)
 {
     IntList list = {0};
 
@@ -205,7 +218,7 @@ void test_init_invalid_max_capacity(void)
     report_pass(__func__);
 }
 
-void test_init_zero_max_cap_valid(void)
+static void test_init_zero_max_cap_valid(void)
 {
     IntList list = {0};
 
@@ -222,7 +235,7 @@ void test_init_zero_max_cap_valid(void)
     report_pass(__func__);
 }
     
-void test_init_after_destroy(void)
+static void test_init_after_destroy(void)
 {
     IntList list = {0};
 
@@ -249,7 +262,7 @@ void test_init_after_destroy(void)
     report_pass(__func__);
 }
 
-void test_init_retry_after_alloc_fail(void)
+static void test_init_retry_after_alloc_fail(void)
 {
     IntList list = {0};
 
@@ -280,7 +293,7 @@ void test_init_retry_after_alloc_fail(void)
 /* INIT END */
 
 /* DESTROY */
-void test_destroy_non_empty(void)
+static void test_destroy_non_empty(void)
 {
     IntList list = {0};
  
@@ -296,7 +309,7 @@ void test_destroy_non_empty(void)
     report_pass(__func__);
 }
 
-void test_destroy_zero_state_list(void)
+static void test_destroy_zero_state_list(void)
 {
     IntList list = {0};
 
@@ -310,7 +323,7 @@ void test_destroy_zero_state_list(void)
     report_pass(__func__);
 }
 
-void test_destroy_idempotent(void)
+static void test_destroy_idempotent(void)
 {
     IntList list = {0};
  
@@ -333,7 +346,7 @@ void test_destroy_idempotent(void)
     report_pass(__func__);
 }
     
-void test_destroy_zero_cap(void)
+static void test_destroy_zero_cap(void)
 {
     IntList list = {0};
 
@@ -352,7 +365,7 @@ void test_destroy_zero_cap(void)
     report_pass(__func__);
 }
 
-void test_destroy_after_growth(void)
+static void test_destroy_after_growth(void)
 {
     IntList list = {0};
 
@@ -374,7 +387,7 @@ void test_destroy_after_growth(void)
 /* DESTROY END */
 
 /* ENSURE AVAILABLE */
-void test_ensure_available_enough_capacity(void)
+static void test_ensure_available_enough_capacity(void)
 {
     IntList list = {0};
     init_list_with_two_items(&list, 5, 10);
@@ -395,7 +408,7 @@ void test_ensure_available_enough_capacity(void)
     report_pass(__func__);
 }
 
-void test_ensure_available_from_zero_valid(void)
+static void test_ensure_available_from_zero_valid(void)
 {
     IntList list = {0};
     ListResult result = IntList_init(&list, 0, 10);
@@ -420,7 +433,7 @@ void test_ensure_available_from_zero_valid(void)
     report_pass(__func__);
 }
 
-void test_ensure_available_resize_valid(void)
+static void test_ensure_available_resize_valid(void)
 {
     IntList list = {0};
     init_list_with_two_items(&list, 5, 20);
@@ -451,7 +464,7 @@ void test_ensure_available_resize_valid(void)
  * additional is so large that len + additional overflows size_t.
  * The list must report LIST_MAX_CAPACITY and change nothing.
  */
-void test_ensure_available_huge_additional(void)
+static void test_ensure_available_huge_additional(void)
 {
     IntList list = {0};
     init_list_with_two_items(&list, 2, 10);
@@ -483,7 +496,7 @@ void test_ensure_available_huge_additional(void)
  * Together with test_ensure_available_exact_max_capacity (which asks
  * for max_capacity - len and must succeed) this pins the boundary.
  */
-void test_ensure_available_one_past_max(void)
+static void test_ensure_available_one_past_max(void)
 {
     IntList list = {0};
     init_list_with_two_items(&list, 2, 10);
@@ -503,7 +516,7 @@ void test_ensure_available_one_past_max(void)
     report_pass(__func__);
 }
 
-void test_ensure_available_alloc_failed(void)
+static void test_ensure_available_alloc_failed(void)
 {
     IntList list = {0};
     init_list_with_two_items(&list, 2, 10);
@@ -525,7 +538,7 @@ void test_ensure_available_alloc_failed(void)
     report_pass(__func__);
 }
 
-void test_ensure_available_zero_additional(void)
+static void test_ensure_available_zero_additional(void)
 {
     IntList list = {0};
     init_list_with_two_items(&list, 2, 10);
@@ -545,7 +558,7 @@ void test_ensure_available_zero_additional(void)
     report_pass(__func__);
 }
 
-void test_ensure_available_from_zero_alloc_failed(void)
+static void test_ensure_available_from_zero_alloc_failed(void)
 {
     IntList list = {0};
     ListResult result = IntList_init(&list, 0, 10);
@@ -572,7 +585,7 @@ void test_ensure_available_from_zero_alloc_failed(void)
     report_pass(__func__);
 }
 
-void test_ensure_available_exact_max_capacity(void)
+static void test_ensure_available_exact_max_capacity(void)
 {
     IntList list = {0};
     init_list_with_two_items(&list, 2, 10);
@@ -592,7 +605,7 @@ void test_ensure_available_exact_max_capacity(void)
     report_pass(__func__);
 }
 
-void test_ensure_available_retry_after_alloc_fail(void)
+static void test_ensure_available_retry_after_alloc_fail(void)
 {
     IntList list = {0};
     init_list_with_two_items(&list, 2, 10);
@@ -625,10 +638,10 @@ void test_ensure_available_retry_after_alloc_fail(void)
 
     report_pass(__func__);
 }
-
 /* ENSURE AVAILABLE END */
     
-void test_push_unchecked_valid(void)
+/* PUSH UNCHECKED */
+static void test_push_unchecked_valid(void)
 {
     IntList list = {0};
     
@@ -639,6 +652,7 @@ void test_push_unchecked_valid(void)
     size_t old_cap = list.storage.capacity;
     size_t old_max_cap = list.storage.max_capacity;
     size_t old_len = list.len;
+    alloc_stats_reset();
     IntList_push_unchecked(&list, 42);
 
     check_list_invariants(&list);
@@ -647,18 +661,21 @@ void test_push_unchecked_valid(void)
     CHECK(list.storage.data == old_data);
     CHECK(list.storage.capacity == old_cap);
     CHECK(list.storage.max_capacity == old_max_cap);
+    check_no_alloc();
 
     destroy_list_and_check(&list);
-    printf("[typed_list]: test_push_unchecked_valid passed.\n");
+
+    report_pass(__func__);
 }
 
-void test_push_unchecked_preserves_elements(void)
+static void test_push_unchecked_preserves_elements(void)
 {
     IntList list = {0};
     init_list_with_two_items(&list, 3, 10);
 
     ListSnapshot old = snapshot_list(&list);
 
+    alloc_stats_reset();
     IntList_push_unchecked(&list, 42);
 
     check_list_invariants(&list);
@@ -672,21 +689,74 @@ void test_push_unchecked_preserves_elements(void)
     CHECK(list.storage.data == old.data);
     CHECK(list.storage.capacity == old.capacity);
     CHECK(list.storage.max_capacity == old.max_capacity);
+    check_no_alloc();
 
     destroy_list_and_check(&list);
 
-    printf(
-        "[typed_list]: "
-        "test_push_unchecked_preserves_elements passed.\n"
-    );
+    report_pass(__func__);
 }
 
-void test_get_unchecked_valid(void)
+static void test_push_unchecked_max_cap_item(void)
+{
+    IntList list = {0};
+    init_list_with_two_items(&list, 3, 3);
+
+    ListSnapshot old = snapshot_list(&list);
+
+    alloc_stats_reset();
+    IntList_push_unchecked(&list, 42);
+
+    check_list_invariants(&list);
+    CHECK(list.len == old.len + 1);
+    CHECK(list.storage.data[old.len] == 42);
+
+    CHECK(list.storage.data[0] == 0);
+    CHECK(list.storage.data[1] == 1);
+
+    CHECK(list.storage.data == old.data);
+    CHECK(list.storage.capacity == old.capacity);
+    CHECK(list.storage.max_capacity == old.max_capacity);
+    check_no_alloc();
+
+    destroy_list_and_check(&list);
+
+    report_pass(__func__);
+}
+
+static void test_push_unchecked_after_ensure_available(void)
+{
+    IntList list = {0};
+    ListResult result = IntList_init(&list, 0, 10);
+    CHECK(result == LIST_OK);
+
+    result = IntList_ensure_available(&list, 5);
+    CHECK(result == LIST_OK);
+
+    alloc_stats_reset();
+    for (int i = 0; i < 5; i++)
+        IntList_push_unchecked(&list, i * 10);
+    check_no_alloc();
+
+    check_list_invariants(&list);
+    CHECK(list.len == 5);
+    for (size_t i = 0; i < 5; i++)
+        CHECK(*IntList_get_const_unchecked(&list, i) == (int)i * 10);
+
+    destroy_list_and_check(&list);
+
+    report_pass(__func__);
+}
+/* PUSH UNCHECKED END */
+
+/* GET UNCHECKED */
+static void test_get_unchecked_valid(void)
 {
     IntList list = {0};
     init_list_with_two_items(&list, 2, 10);
 
     ListSnapshot old = snapshot_list(&list);
+
+    alloc_stats_reset();
 
     int *first = IntList_get_unchecked(&list, 0);
     int *last = IntList_get_unchecked(&list, 1);
@@ -700,6 +770,7 @@ void test_get_unchecked_valid(void)
     check_list_invariants(&list);
     check_list_unchanged(&list, old);
     check_two_items(&list);
+    check_no_alloc();
 
     // Verify writable access.
     *last = 42;
@@ -710,10 +781,12 @@ void test_get_unchecked_valid(void)
 
     destroy_list_and_check(&list);
 
-    printf("[typed_list]: test_get_unchecked_valid passed.\n");
+    report_pass(__func__);
 }
+/* GET UNCHECKED END */
 
-void test_get_const_unchecked_valid(void)
+/* GET CONST UNCHECKED */
+static void test_get_const_unchecked_valid(void)
 {
     IntList list = {0};
     init_list_with_two_items(&list, 2, 10);
@@ -721,6 +794,8 @@ void test_get_const_unchecked_valid(void)
     ListSnapshot old = snapshot_list(&list);
 
     const IntList *const_list = &list;
+
+    alloc_stats_reset();
 
     // Check the function's const-correct signature.
     const int *(*getter)(const IntList *, size_t) =
@@ -738,36 +813,40 @@ void test_get_const_unchecked_valid(void)
     check_list_invariants(&list);
     check_list_unchanged(&list, old);
     check_two_items(&list);
+    check_no_alloc();
 
     destroy_list_and_check(&list);
 
-    printf(
-        "[typed_list]: "
-        "test_get_const_unchecked_valid passed.\n"
-    );
+    report_pass(__func__);
 }
+/* GET CONST UNCHECKED END */
 
-void test_clear_no_op(void)
+/* CLEAR */
+static void test_clear_no_op(void)
 {
     IntList list = {0};
 
+    alloc_stats_reset();
     IntList_clear(&list);
     check_list_zero_state(&list);
+    check_no_alloc();
 
     ListResult result = IntList_init(&list, 0, 10);
     CHECK(result == LIST_OK);
 
     ListSnapshot old = snapshot_list(&list);
     
+    alloc_stats_reset();
     IntList_clear(&list);
     check_list_unchanged(&list, old);
+    check_no_alloc();
 
     destroy_list_and_check(&list);
 
-    printf("[typed_list]: test_clear_no_op passed.\n");
+    report_pass(__func__);
 }
 
-void test_clear_preserves_elements(void)
+static void test_clear_preserves_elements(void)
 {
     IntList list = {0};
     init_list_with_two_items(&list, 2, 10);
@@ -776,9 +855,11 @@ void test_clear_preserves_elements(void)
     int first = list.storage.data[0];
     int second = list.storage.data[1];
 
+    alloc_stats_reset();
     IntList_clear(&list);
 
     check_list_invariants(&list);
+    check_no_alloc();
 
     CHECK(list.len == 0);
     CHECK(list.storage.data == old_data);
@@ -797,8 +878,9 @@ void test_clear_preserves_elements(void)
 
     destroy_list_and_check(&list);
 
-    printf("[typed_list]: test_clear_preserves_elements.\n");
+    report_pass(__func__);
 }
+/* CLEAR END */
     
 static void check_list_invariants(const IntList *list)
 {

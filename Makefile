@@ -2,6 +2,7 @@ CC = gcc
 CFLAGS = -Wall -Wextra -Wpedantic -std=c99 
 CFLAGS += -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
 CFALGS += -fno-sanitize-recover=all
+CFLAGS += -Werror=incompatible-pointer-types
 
 TEST_CFLAGS = -fno-builtin-malloc -fno-builtin-realloc -fno-builtin-free
 
