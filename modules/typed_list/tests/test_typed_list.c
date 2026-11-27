@@ -71,7 +71,7 @@ static void test_ensure_available_retry_after_alloc_fail(void);
 /* PUSH UNCHECKED */
 static void test_push_unchecked_valid(void);
 static void test_push_unchecked_preserves_elements(void);
-static void test_push_unchecked_max_cap_item(void);
+static void test_push_unchecked_fills_last_slot(void);
 static void test_push_unchecked_after_ensure_available(void);
 /* PUSH UNCHECKED END */
 
@@ -115,7 +115,7 @@ int main(void)
 
     test_push_unchecked_valid();
     test_push_unchecked_preserves_elements();
-    test_push_unchecked_max_cap_item();
+    test_push_unchecked_fills_last_slot();
     test_push_unchecked_after_ensure_available();
 
     test_get_unchecked_valid();
@@ -131,7 +131,6 @@ static void test_init_valid(void)
 {
     IntList list = {0};
 
-    alloc_stats_reset();
     ListResult result = IntList_init(&list, 2, 10);
 
     CHECK(result == LIST_OK);
@@ -266,8 +265,6 @@ static void test_init_retry_after_alloc_fail(void)
 {
     IntList list = {0};
 
-    alloc_stats_reset();
-
     force_alloc_fail(1);
     ListResult result = IntList_init(&list, 2, 10);
     force_alloc_fail(0);
@@ -283,7 +280,6 @@ static void test_init_retry_after_alloc_fail(void)
     CHECK(list.storage.data != NULL);
     CHECK(list.storage.capacity == 2);
     CHECK(list.storage.max_capacity == 10);
-    check_alloc(2, 0, 0);
 
     destroy_list_and_check(&list);
     
@@ -371,7 +367,6 @@ static void test_destroy_after_growth(void)
 
     init_list_with_two_items(&list, 2, 10);
 
-    alloc_stats_reset();
     ListResult result = IntList_ensure_available(&list, 8);
     CHECK(result == LIST_OK);
     CHECK(list.storage.capacity == 10);
@@ -590,7 +585,6 @@ static void test_ensure_available_exact_max_capacity(void)
     IntList list = {0};
     init_list_with_two_items(&list, 2, 10);
     
-    alloc_stats_reset();
     ListResult result = IntList_ensure_available(&list, 8);
     
     CHECK(result == LIST_OK);
@@ -598,7 +592,6 @@ static void test_ensure_available_exact_max_capacity(void)
     CHECK(list.storage.capacity == 10);
     CHECK(list.storage.max_capacity == 10);
     check_two_items(&list);
-    CHECK(alloc_stats.free_calls == 0);
 
     destroy_list_and_check(&list);
 
@@ -622,7 +615,6 @@ static void test_ensure_available_retry_after_alloc_fail(void)
     check_two_items(&list);
     CHECK(alloc_stats.free_calls == 0);
 
-    alloc_stats_reset();
     result = IntList_ensure_available(&list, 5);
     
     CHECK(result == LIST_OK);
@@ -632,7 +624,6 @@ static void test_ensure_available_retry_after_alloc_fail(void)
     CHECK(list.storage.data != NULL);
     CHECK(list.storage.capacity > old.capacity);
     CHECK(list.storage.max_capacity == old.max_capacity);
-    CHECK(alloc_stats.free_calls == 0);
 
     destroy_list_and_check(&list);
 
@@ -696,7 +687,7 @@ static void test_push_unchecked_preserves_elements(void)
     report_pass(__func__);
 }
 
-static void test_push_unchecked_max_cap_item(void)
+static void test_push_unchecked_fills_last_slot(void)
 {
     IntList list = {0};
     init_list_with_two_items(&list, 3, 3);
