@@ -106,6 +106,55 @@ typedef struct {
 } IOQueue;
 
 /*
+ * PRE:
+ *  - queue must point to a readable, writable IOQueue object
+ *    in zero state.
+ *
+ * POST (IO_QUEUE_OK):
+ *  - queue->len == 0.
+ *
+ *  - queue->head == 0.
+ *
+ *  - queue->storage satisfies the STORAGE_OK
+ *    postconditions of JobStorage_init().
+ *
+ * POST (IO_QUEUE_INVALID_BOUNDS):
+ * POST (IO_QUEUE_ALLOC_FAILED):
+ *  - queue remains in zero state.
+ *
+ *  - No memory is allocated or freed.
+ *
+ * RESULT:
+ *  - STORAGE_OK             -> IO_QUEUE_OK.
+ *  - STORAGE_INVALID_BOUNDS -> IO_QUEUE_INVALID_BOUNDS.
+ *  - STORAGE_ALLOC_FAILED   -> IO_QUEUE_ALLOC_FAILED.
+ */
+IOQueueResult io_queue_init(
+    IOQueue *queue,
+    size_t initial_job_capacity,
+    size_t max_job_capacity
+);
+
+/*
+ * The operation is idempotent.
+ *
+ * PRE:
+ *  - queue is valid, readable, writable IOQueue object, whose
+ *    invariants hold.
+ *
+ * POST:
+ *  - queue is in ZERO STATE.
+ *
+ *  - If old(queue->storage.data) != NULL:
+ *      - The allocation is freed.
+ *
+ *      - all previously obtained pointers into that allocation
+ */
+void io_queue_destroy(
+    IOQueue *queue
+);
+
+/*
  * NOTATION:
  *  - head == queue->head.
  *
@@ -115,6 +164,7 @@ typedef struct {
  *
  * PRE:
  *  - queue points to a valid, readable, writable IOQueue object.
+ *    whose invariants hold.
  *
  * POST (IO_QUEUE_OK):
  *  - len == old(len).
@@ -182,6 +232,7 @@ IOQueueResult io_queue_ensure_available(
  *
  * PRE:
  *  - queue points to a valid, readable, writable IOQueue object.
+ *    whose invariants hold.
  *
  *  - len < capacity.
  *
@@ -219,6 +270,87 @@ void io_queue_push_back_unchecked(
     IOQueue *queue,
     int cfd,
     uint64_t generation
+);
+
+/*
+ * NOTATION:
+ *  - head == queue->head.
+ *
+ *  - len == queue->len.
+ *
+ *  - capacity == queue->storage.capacity.
+ *
+ *  - max_capacity == queue->storage.max_capacity.
+ *
+ * PRE:
+ *  - queue points to a readable, writable IOQueue object,
+ *    whose invariants hold.
+ *
+ *  - len > 0.
+ *
+ * POST:
+ *  - len == old(len) - 1.
+ *
+ *  - capacity == old(capacity).
+ *
+ *  - max_capacity == old(max_capacity).
+ *
+ *  - All previously valid pointers into queue->storage.data
+ *    remain valid.
+ *
+ *  - If old(head) == capacity - 1:
+ *      - head == 0.
+ *
+ *      - Job data slots in [0, old(len) - 1) remain unchanged.
+ *
+ *      - Job data slots in [old(len) - 1, capacity) are writable.
+ *
+ *  - Otherwise, if queue is WRAPPED:
+ *      - head == old(head) + 1.
+ *
+ *      - Job data slots in [old(head) + 1, capacity)
+ *        remain unchanged.
+ *
+ *      - Job data slots in [0, E) remain unchanged,
+ *        where E = old(len) - (capacity - old(head)).
+ *
+ *      - Job data slots in [E, old(head) + 1) are writable.
+ *
+ *  - Otherwise:
+ *      - head == old(head) + 1.
+ *
+ *      - Job data slots in [old(head) + 1, old(head) + old(len))
+ *        remain unchanged.
+ *
+ *      - Job data slots in [0, old(head) + 1) are writable.
+ *
+ *      - Job data slots in [old(head) + old(len), capacity)
+ *        are writable.
+ *
+ * RESULT:
+ *  - Returns a copy of an IOJob object in
+ *    queue->storage.data[old(head)].
+ */
+IOJob io_queue_pop_front_unchecked(
+    IOQueue queue
+);
+
+/*
+ * PRE:
+ *  - queue is read-only pointer to a readable IOQueue object,
+ *    whose invariants hold.
+ *
+ * POST:
+ *  - queue remain unchanged.
+ *
+ *  - If queue->storage.data != NULL:
+ *      - The allocation remain unmodified.
+ *
+ * RESULT:
+ *  - Returns queue->len.
+ */
+size_t io_queue_len(
+    const IOQueue *queue
 );
 
 #endif
