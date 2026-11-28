@@ -283,56 +283,27 @@ void io_queue_push_back_unchecked(
  *  - max_capacity == queue->storage.max_capacity.
  *
  * PRE:
- *  - queue points to a readable, writable IOQueue object,
+ *  - queue points to a readable, writable IOQueue object
  *    whose invariants hold.
  *
- *  - len > 0.
+ *  - queue->len > 0.
  *
  * POST:
  *  - len == old(len) - 1.
  *
- *  - capacity == old(capacity).
+ *  - head == (old(head) == capacity - 1) ? 0 : old(head) + 1.
  *
- *  - max_capacity == old(max_capacity).
+ *  - No job slots are written.
  *
- *  - All previously valid pointers into queue->storage.data
- *    remain valid.
+ *  - All storage fields remain unchanged.
  *
- *  - If old(head) == capacity - 1:
- *      - head == 0.
- *
- *      - Job data slots in [0, old(len) - 1) remain unchanged.
- *
- *      - Job data slots in [old(len) - 1, capacity) are writable.
- *
- *  - Otherwise, if queue is WRAPPED:
- *      - head == old(head) + 1.
- *
- *      - Job data slots in [old(head) + 1, capacity)
- *        remain unchanged.
- *
- *      - Job data slots in [0, E) remain unchanged,
- *        where E = old(len) - (capacity - old(head)).
- *
- *      - Job data slots in [E, old(head) + 1) are writable.
- *
- *  - Otherwise:
- *      - head == old(head) + 1.
- *
- *      - Job data slots in [old(head) + 1, old(head) + old(len))
- *        remain unchanged.
- *
- *      - Job data slots in [0, old(head) + 1) are writable.
- *
- *      - Job data slots in [old(head) + old(len), capacity)
- *        are writable.
+ *  - No memory is allocated or freed.
  *
  * RESULT:
- *  - Returns a copy of an IOJob object in
- *    queue->storage.data[old(head)].
+ *  - Returns a copy of old(queue->storage.data[old(head)]).
  */
-IOJob io_queue_pop_front_unchecked(
-    IOQueue queue
+ IOJob io_queue_pop_front_unchecked(
+    IOQueue *queue
 );
 
 /*
