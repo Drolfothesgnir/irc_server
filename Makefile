@@ -17,12 +17,16 @@ INC_DIRS := -Iinclude
 TEST_SRCS :=
 TEST_SUPPORT_SRCS :=
 
+MODULE_SRCS += modules/tcp/modules/io_queue/src/io_queue.c
+
 INC_DIRS += -Imodules/typed_storage/include
 INC_DIRS += -Imodules/typed_list/include
+INC_DIRS += -Imodules/tcp/modules/io_queue/include
 INC_DIRS += -Itests/support
 
 TEST_SRCS += modules/typed_storage/tests/test_typed_storage.c
 TEST_SRCS += modules/typed_list/tests/test_typed_list.c
+TEST_SRCS += modules/tcp/modules/io_queue/tests/test_io_queue.c
 
 TEST_SUPPORT_SRCS += tests/support/test_allocator.c
 
