@@ -20,7 +20,7 @@ typedef enum {
  *  - The embedded storage object is governed by the
  *    typed_storage module contract.
  *
- *  - All queue operations preserve the storage the invariants of
+ *  - All queue operations preserve the invariants of
  *    the embedded storage object.
  *
  * STATE:
@@ -45,14 +45,17 @@ typedef enum {
  *
  *  - io_queue_destroy() resets the queue to its zero state.
  *
- *  - All operations perserve existing jobs and their
- *    logical FIFO order. 
- *
  * OWNERSHIP:
  *  - Each queue exclusively owns its embedded storage object.
  *
  *  - The embedded storage exclusively owns its allocation according
  *    to the typed_storage module contract.
+ *
+ *  - A queue object must not be copied by value, except to transfer
+ *    ownership: after copying *src into a zero-state *dst, *src must
+ *    immediately be reset to ZERO STATE (storage in zero state,
+ *    len == 0 and head == 0).
+ *    Pointers into the allocation remain valid.
  *
  *  - The queue does not own the file descriptors referenced
  *    by its jobs.
@@ -60,11 +63,12 @@ typedef enum {
  *  - Destroying the queue does not close those descriptors.
  *
  * CLIENT RESPONSIBILITIES:
- *  - Clients must preserve queue invariants when
- *    accessing public fields directly.
+ *  - The client must:
+ *      - not call any JobStorage_* methods on the mbedded storage;
+ *        use the io_queue_* functions.
  *
- *  - Clients must not independently destroy or
- *    reinitialize the embedded storage object.
+ *  - Exception: ownership transfer, as described in OWNERSHIP,
+ *    requires resetting the source fields directly.
  */
 
 typedef struct {
@@ -149,6 +153,7 @@ IOQueueResult io_queue_init(
  *      - The allocation is freed.
  *
  *      - all previously obtained pointers into that allocation
+ *        become invalid.
  */
 void io_queue_destroy(
     IOQueue *queue
@@ -162,55 +167,64 @@ void io_queue_destroy(
  *
  *  - capacity == queue->storage.capacity.
  *
+ *  - delta == capacity - old(capacity).
+ *
+ *  - data == queue->storage.data.
+ *
+ *  - E == old(len) - (old(capacity) - old(head)), the number of
+ *    jobs stored at the start of the buffer when the old queue is
+ *    wrapped.
+ *
  * PRE:
- *  - queue points to a valid, readable, writable IOQueue object.
+ *  - queue points to a valid, readable, writable IOQueue object,
  *    whose invariants hold.
  *
  * POST (IO_QUEUE_OK):
  *  - len == old(len).
  *
- *  - capacity >= old(capacity).
- *
  *  - capacity - len >= additional.
  *
  *  - queue->storage.max_capacity == old(queue->storage.max_capacity).
  *
- *  - If storage growth was performed:
- *      - Any pointers into old(queue->storage.data) become invalid.
- *
- *      - If initially WRAPPED:
- *          - Shift jobs in [old(head), old(capacity))
- *            right by delta_C = capacity - old(capacity).
- *
- *          - head == old(head) + delta_C.
- *
- *      - Otherwise:
- *          - head == old(head).
- *
- *  - If no storage growth is needed:
+ *  - If additional <= old(capacity) - old(len):
  *      - The entire queue remains unchanged.
  *
  *      - No memory is allocated or freed.
  *
- *      - All previously valid pointers remain valid.
+ *  - Otherwise (growth):
+ *      - capacity > old(capacity).
+ *
+ *      - Any pointers into old(queue->storage.data) become invalid.
+ *
+ *      - If the old queue was WRAPPED:
+ *          - head == old(head) + delta.
+ *
+ *          - For each slot s in [old(head), old(capacity)):
+ *              - data[s + delta] == old(data[s]).
+ *
+ *          - For each slot s in [0, E):
+ *              - data[s] == old(data[s]).
+ *
+ *      - Otherwise:
+ *          - head == old(head).
+ *
+ *          - For each slot s in [old(head), old(head) + old(len)):
+ *              - data[s] == old(data[s]).
  *
  * POST (IO_QUEUE_MAX_CAPACITY):
  * POST (IO_QUEUE_ALLOC_FAILED):
  *  - The entire queue remains unchanged.
  *
- *  - No allocation owned by the queue is released or replaced.
- *
- *  - All previously valid pointers into queue->storage.data
- *    remain valid.
+ *  - No memory is allocated or freed.
  *
  * RESULT (in priority order):
- *  - If additional <= capacity - len:
+ *  - If additional <= old(capacity) - old(len):
  *      - returns IO_QUEUE_OK.
  *
- *  - If additional > queue->storage.max_capacity - len:
+ *  - If additional > queue->storage.max_capacity - old(len):
  *      - returns IO_QUEUE_MAX_CAPACITY.
  *
- *  - Otherwise, the result corresponds to JobStorage_ensure_capacity:
+ *  - Otherwise, the result corresponds to JobStorage_ensure_capacity():
  *      - STORAGE_ALLOC_FAILED -> IO_QUEUE_ALLOC_FAILED.
  *
  *      - STORAGE_OK -> IO_QUEUE_OK.
@@ -228,10 +242,15 @@ IOQueueResult io_queue_ensure_available(
  *
  *  - capacity == queue->storage.capacity.
  *
- *  - max_capacity == queue->max_capacity.
+ *  - back == the slot just after the last job:
+ *      - back == old(head) + old(len)
+ *                if old(len) < capacity - old(head),
+ *
+ *      - back == old(len) - (capacity - old(head))
+ *                otherwise.
  *
  * PRE:
- *  - queue points to a valid, readable, writable IOQueue object.
+ *  - queue points to a valid, readable, writable IOQueue object,
  *    whose invariants hold.
  *
  *  - len < capacity.
@@ -239,32 +258,19 @@ IOQueueResult io_queue_ensure_available(
  * POST:
  *  - len == old(len) + 1.
  *
- *  - capacity == old(capacity).
- *
- *  - max_capacity == old(max_capacity).
- *
  *  - head == old(head).
  *
- *  - All previously valid pointers into queue->storage.data
- *    remain valid.
+ *  - All queue->storage fields remain unchanged.
  *
- *  - If old(len) >= old(capacity) - old(head):
- *      - Job data slots in [head, capacity) remain unchanged.
+ *  - No memory is allocated or freed.
  *
- *      - Job data slots in [0, E) remain unchanged,
- *        where E = old(len) - (old(capacity) - old(head)).
- *      
- *      - queue->storage.data[E].cfd == cfd.
+ *  - queue->storage.data[back].cfd == cfd.
  *
- *      - queue->storage.data[E].generation == generation.
+ *  - queue->storage.data[back].generation == generation.
  *
- *  - Otherwise:
- *      - Job data slots in [old(head), E)
- *        remain unchanged, where E = old(head) + old(len).
+ *  - No other job slots are written.
  *
- *      - queue->storage.data[E].cfd == cfd.
- *
- *      - queue->storage.data[E].generation == generation.
+ *  - FIFO order of the existing jobs is preserved.
  */
 void io_queue_push_back_unchecked(
     IOQueue *queue,
@@ -279,8 +285,6 @@ void io_queue_push_back_unchecked(
  *  - len == queue->len.
  *
  *  - capacity == queue->storage.capacity.
- *
- *  - max_capacity == queue->storage.max_capacity.
  *
  * PRE:
  *  - queue points to a readable, writable IOQueue object
@@ -299,10 +303,12 @@ void io_queue_push_back_unchecked(
  *
  *  - No memory is allocated or freed.
  *
+ *  - FIFO order of the remaining jobs is preserved.
+ *
  * RESULT:
  *  - Returns a copy of old(queue->storage.data[old(head)]).
  */
- IOJob io_queue_pop_front_unchecked(
+IOJob io_queue_pop_front_unchecked(
     IOQueue *queue
 );
 
@@ -312,10 +318,7 @@ void io_queue_push_back_unchecked(
  *    whose invariants hold.
  *
  * POST:
- *  - queue remain unchanged.
- *
- *  - If queue->storage.data != NULL:
- *      - The allocation remain unmodified.
+ *  - Nothing is modified.
  *
  * RESULT:
  *  - Returns queue->len.
