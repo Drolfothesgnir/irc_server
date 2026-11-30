@@ -23,6 +23,14 @@ static void test_init_alloc_failed(void);
 static void test_init_after_fail(void);
 /* INIT END */
 
+/* DESTROY */
+static void test_destroy_valid(void);
+static void test_destroy_zero_state(void);
+static void test_destroy_idempotent(void);
+static void test_destroy_zero_cap(void);
+static void test_init_after_destroy_with_moved_head(void);
+/* DESTROY END */
+
 int main(void)
 {
     test_init_valid();
@@ -34,6 +42,12 @@ int main(void)
     test_init_max_cap_too_big();
     test_init_alloc_failed();
     test_init_after_fail();
+
+    test_destroy_valid();
+    test_destroy_zero_state();
+    test_destroy_idempotent();
+    test_destroy_zero_cap();
+    test_init_after_destroy_with_moved_head();
 
     printf("[io_queue]: all tests passed.\n");
 
@@ -136,7 +150,7 @@ static void test_init_invalid_bounds(void)
 
     alloc_stats_reset();
 
-    IOQueueResult result = io_queue_init(&queue, 10, 0);
+    IOQueueResult result = io_queue_init(&queue, 11, 10);
     CHECK(result == IO_QUEUE_INVALID_BOUNDS);
     check_queue_invariants(&queue);
     check_no_alloc();
@@ -203,6 +217,95 @@ static void test_init_after_fail(void)
     CHECK(queue.storage.data != NULL);
     CHECK(queue.storage.capacity == 10);
     CHECK(queue.storage.max_capacity == 20);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+static void test_destroy_valid(void)
+{
+    IOQueue queue = {0};
+
+    IOQueueResult result = io_queue_init(&queue, 10, 20);
+    CHECK(result == IO_QUEUE_OK);
+
+    alloc_stats_reset();
+
+    destroy_and_check(&queue);
+    check_alloc(0, 0, 1);
+
+    report_pass(__func__);
+}
+
+static void test_destroy_zero_state(void)
+{
+    IOQueue queue = {0};
+
+    alloc_stats_reset();
+
+    destroy_and_check(&queue);
+    check_no_alloc();
+
+    report_pass(__func__);
+}
+
+static void test_destroy_idempotent(void)
+{
+    IOQueue queue = {0};
+
+    IOQueueResult result = io_queue_init(&queue, 10, 20);
+    CHECK(result == IO_QUEUE_OK);
+
+    alloc_stats_reset();
+
+    destroy_and_check(&queue);
+    check_alloc(0, 0, 1);
+
+    alloc_stats_reset();
+
+    destroy_and_check(&queue);
+    check_no_alloc();
+
+    report_pass(__func__);
+}
+
+static void test_destroy_zero_cap(void)
+{
+    IOQueue queue = {0};
+
+    IOQueueResult result = io_queue_init(&queue, 0, 20);
+    CHECK(result == IO_QUEUE_OK);
+    CHECK(queue.storage.data == NULL);
+    CHECK(queue.storage.max_capacity == 20);
+
+    alloc_stats_reset();
+    
+    destroy_and_check(&queue);
+    check_no_alloc();
+
+    report_pass(__func__);
+}
+
+static void test_init_after_destroy_with_moved_head(void)
+{
+    IOQueue queue = {0};
+
+    IOQueueResult result = io_queue_init(&queue, 4, 8);
+    CHECK(result == IO_QUEUE_OK);
+
+    io_queue_push_back_unchecked(&queue, 10, 1);
+    io_queue_push_back_unchecked(&queue, 11, 1);
+    (void)io_queue_pop_front_unchecked(&queue);
+    CHECK(queue.head == 1);               /* the state we want to test */
+
+    destroy_and_check(&queue);            /* must reset head to 0 */
+
+    result = io_queue_init(&queue, 2, 8);
+    CHECK(result == IO_QUEUE_OK);
+    check_queue_invariants(&queue);
+    CHECK(queue.head == 0);
+    CHECK(queue.len == 0);
 
     destroy_and_check(&queue);
 
