@@ -16,9 +16,11 @@ static void test_init_valid(void);
 static void test_init_zero_capacity(void);
 static void test_init_zero_max_cap(void);
 static void test_init_max_possible_cap(void);
+static void test_init_exact_max_cap(void);
 static void test_init_invalid_bounds(void);
 static void test_init_max_cap_too_big(void);
 static void test_init_alloc_failed(void);
+static void test_init_after_fail(void);
 /* INIT END */
 
 int main(void)
@@ -27,9 +29,11 @@ int main(void)
     test_init_zero_capacity();
     test_init_zero_max_cap();
     test_init_max_possible_cap();
+    test_init_exact_max_cap();
     test_init_invalid_bounds();
     test_init_max_cap_too_big();
     test_init_alloc_failed();
+    test_init_after_fail();
 
     printf("[io_queue]: all tests passed.\n");
 
@@ -107,6 +111,25 @@ static void test_init_max_possible_cap(void)
     report_pass(__func__);
 }
 
+static void test_init_exact_max_cap(void)
+{
+    IOQueue queue = {0};
+
+    IOQueueResult result = io_queue_init(&queue, 10, 10);
+    CHECK(result == IO_QUEUE_OK);
+
+    check_queue_invariants(&queue);
+    CHECK(queue.len == 0);
+    CHECK(queue.head == 0);
+    CHECK(queue.storage.data != NULL);
+    CHECK(queue.storage.capacity == 10);
+    CHECK(queue.storage.max_capacity == 10);
+    
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
 static void test_init_invalid_bounds(void)
 {
     IOQueue queue = {0};
@@ -156,6 +179,36 @@ static void test_init_alloc_failed(void)
     report_pass(__func__);
 }
 
+static void test_init_after_fail(void)
+{
+    IOQueue queue = {0};
+
+    alloc_stats_reset();
+
+    force_alloc_fail(1);
+    IOQueueResult result = io_queue_init(&queue, 10, 20);
+    force_alloc_fail(0);
+
+    CHECK(result == IO_QUEUE_ALLOC_FAILED);
+    CHECK(alloc_stats.free_calls == 0);
+    check_queue_invariants(&queue);
+    check_zero_state(&queue);
+
+    result = io_queue_init(&queue, 10, 20);
+    CHECK(result == IO_QUEUE_OK);
+
+    check_queue_invariants(&queue);
+    CHECK(queue.len == 0);
+    CHECK(queue.head == 0);
+    CHECK(queue.storage.data != NULL);
+    CHECK(queue.storage.capacity == 10);
+    CHECK(queue.storage.max_capacity == 20);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
 static void check_queue_invariants(const IOQueue *queue)
 {
     /* JobStorage invariants check */
@@ -175,6 +228,7 @@ static void check_queue_invariants(const IOQueue *queue)
 static void destroy_and_check(IOQueue *queue)
 {
     io_queue_destroy(queue);
+    check_queue_invariants(queue);
     check_zero_state(queue);
 }
 
