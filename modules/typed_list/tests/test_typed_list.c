@@ -123,6 +123,8 @@ int main(void)
     test_clear_no_op();
     test_clear_preserves_elements();
 
+    printf("[typed_list]: all tests passed.\n");
+
     return 0;
 }
 

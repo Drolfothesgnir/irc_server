@@ -1,7 +1,7 @@
 CC = gcc 
 CFLAGS = -Wall -Wextra -Wpedantic -std=c99 
 CFLAGS += -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
-CFALGS += -fno-sanitize-recover=all
+CFLAGS += -fno-sanitize-recover=all
 CFLAGS += -Werror=incompatible-pointer-types
 
 TEST_CFLAGS = -fno-builtin-malloc -fno-builtin-realloc -fno-builtin-free
@@ -32,7 +32,9 @@ TEST_SUPPORT_SRCS += tests/support/test_allocator.c
 
 TEST_BINS := $(TEST_SRCS:.c=.out)
 
-TEST_OBJS := $(TEST_SRCS:.c=.o) $(TEST_SUPPORT_SRCS:.c=.o)
+TEST_SUPPORT_OBJS := $(TEST_SUPPORT_SRCS:.c=.o)
+
+TEST_OBJS := $(TEST_SRCS:.c=.o) $(TEST_SUPPORT_OBJS)
 
 MODULE_OBJS := $(MODULE_SRCS:.c=.o)
 
@@ -56,9 +58,9 @@ test: $(TEST_BINS)
 clean:
 	rm -f app.out $(TEST_BINS) `find . -name "*.o" -o -name "*.d"`
 
-$(TEST_OBJS): CFLAGS += $(TEST_CFLAGS)
+$(TEST_OBJS) $(MODULE_OBJS): CFLAGS += $(TEST_CFLAGS)
 
-$(TEST_BINS): %.out: %.o $(TEST_SUPPORT_SRCS)
+$(TEST_BINS): %.out: %.o $(TEST_SUPPORT_OBJS) $(MODULE_OBJS)
 	$(CC) $^ $(LDFLAGS) $(WRAP_LDFLAGS) -o $@
 	
 .PHONY: test clean
