@@ -6,9 +6,30 @@
 #include "test_assert.h"
 #include "test_allocator.h"
 
+typedef struct {
+    size_t capacity;
+    size_t max_capacity;
+    size_t head;
+    size_t len;
+    IOJob *data;
+} QueueSnapshot;
+
 static void check_queue_invariants(const IOQueue *queue);
 static void destroy_and_check(IOQueue *queue);
 static void check_zero_state(const IOQueue *queue);
+static QueueSnapshot queue_snapshot_save(const IOQueue *queue);
+static void check_unchanged(
+    const IOQueue *queue,
+    QueueSnapshot snapshot
+);
+static void make(
+    IOQueue *queue,
+    size_t head,
+    size_t len,
+    size_t cap,
+    size_t max_cap
+);
+static void check_fifo(IOQueue *queue);
 static void report_pass(const char *name);
 
 /* INIT */
@@ -31,6 +52,10 @@ static void test_destroy_zero_cap(void);
 static void test_init_after_destroy_with_moved_head(void);
 /* DESTROY END */
 
+/* ENSURE AVAILABLE */
+static void test_ensure_available_no_growth_needed(void);
+/* ENSURE AVAILABLE END */
+
 int main(void)
 {
     test_init_valid();
@@ -48,6 +73,8 @@ int main(void)
     test_destroy_idempotent();
     test_destroy_zero_cap();
     test_init_after_destroy_with_moved_head();
+
+    test_ensure_available_no_growth_needed();
 
     printf("[io_queue]: all tests passed.\n");
 
@@ -312,6 +339,32 @@ static void test_init_after_destroy_with_moved_head(void)
     report_pass(__func__);
 }
 
+static void test_ensure_available_no_growth_needed(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 0;
+    size_t len = 10;
+    size_t cap = 15;
+    size_t max_cap = 20;
+    make(&queue, head, len, cap, max_cap);
+
+    QueueSnapshot snapshot = queue_snapshot_save(&queue);
+
+    alloc_stats_reset();
+
+    IOQueueResult result = io_queue_ensure_available(&queue, 5);
+    CHECK(result == IO_QUEUE_OK);
+    check_queue_invariants(&queue);
+    check_no_alloc();
+    check_unchanged(&queue, snapshot);
+    check_fifo(&queue);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
 static void check_queue_invariants(const IOQueue *queue)
 {
     /* JobStorage invariants check */
@@ -342,6 +395,66 @@ static void check_zero_state(const IOQueue *queue)
     CHECK(queue->storage.data == NULL);
     CHECK(queue->storage.capacity == 0);
     CHECK(queue->storage.max_capacity == 0);
+}
+
+static QueueSnapshot queue_snapshot_save(const IOQueue *queue)
+{
+    return (QueueSnapshot) {
+        .capacity = queue->storage.capacity,
+        .max_capacity = queue->storage.max_capacity,
+        .head = queue->head,
+        .len = queue->len,
+        .data = queue->storage.data
+    };
+}
+
+static void check_unchanged(
+    const IOQueue *queue,
+    QueueSnapshot snapshot
+)
+{
+    CHECK(queue->storage.capacity == snapshot.capacity);
+    CHECK(queue->storage.max_capacity == snapshot.max_capacity);
+    CHECK(queue->head == snapshot.head);
+    CHECK(queue->len == snapshot.len);
+    CHECK(queue->storage.data == snapshot.data);
+}
+
+static void make(
+    IOQueue *queue,
+    size_t head,
+    size_t len,
+    size_t cap,
+    size_t max_cap
+)
+{
+    IOQueueResult result = io_queue_init(queue, cap, max_cap);
+    CHECK(result == IO_QUEUE_OK);
+
+    for (size_t i = 0; i < len; i++) {
+        int j;
+        if (head + i >= len)
+            j = (int)i;
+        else
+            j = (int)(head + i);
+
+        queue->storage.data[j].cfd = (int)i;
+        queue->storage.data[j].generation = i;
+    }
+
+    queue->head = head;
+    queue->len = len;
+}
+
+static void check_fifo(IOQueue *queue)
+{
+    size_t len = io_queue_len(queue);
+    for (size_t i = 0; i < len; i++) {
+        IOJob job = io_queue_pop_front_unchecked(queue);
+
+        CHECK(job.cfd == (int)i);
+        CHECK(job.generation == i);
+    }
 }
 
 static void report_pass(const char *name)
