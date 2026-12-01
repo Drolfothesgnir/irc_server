@@ -29,7 +29,7 @@ static void make(
     size_t cap,
     size_t max_cap
 );
-static void check_fifo(IOQueue *queue);
+static void check_fifo_and_drain(IOQueue *queue);
 static void report_pass(const char *name);
 
 /* INIT */
@@ -54,6 +54,13 @@ static void test_init_after_destroy_with_moved_head(void);
 
 /* ENSURE AVAILABLE */
 static void test_ensure_available_no_growth_needed(void);
+static void test_ensure_available_no_growth_needed_wrapped(void);
+static void test_ensure_available_zero_additional(void);
+static void test_ensure_available_growth_unwrapped(void);
+static void test_ensure_available_growth_unwrapped_head_in_last_slot(void);
+static void test_ensure_available_growth_unwrapped_job_in_las_slot(void);
+static void test_ensure_available_growth_wrapped(void);
+static void test_ensure_available_growth_wrapped_full_queue(void);
 /* ENSURE AVAILABLE END */
 
 int main(void)
@@ -75,6 +82,10 @@ int main(void)
     test_init_after_destroy_with_moved_head();
 
     test_ensure_available_no_growth_needed();
+    test_ensure_available_no_growth_needed_wrapped();
+    test_ensure_available_zero_additional();
+    test_ensure_available_growth_unwrapped();
+    test_ensure_available_growth_unwrapped_head_in_last_slot();
 
     printf("[io_queue]: all tests passed.\n");
 
@@ -356,10 +367,112 @@ static void test_ensure_available_no_growth_needed(void)
     IOQueueResult result = io_queue_ensure_available(&queue, 5);
     CHECK(result == IO_QUEUE_OK);
     check_queue_invariants(&queue);
+    CHECK(queue.storage.capacity - queue.len >= 5);
     check_no_alloc();
     check_unchanged(&queue, snapshot);
-    check_fifo(&queue);
+    check_fifo_and_drain(&queue);
 
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+static void test_ensure_available_no_growth_needed_wrapped(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 12;
+    size_t len = 10;
+    size_t cap = 15;
+    size_t max_cap = 20;
+    make(&queue, head, len, cap, max_cap);
+
+    QueueSnapshot snapshot = queue_snapshot_save(&queue);
+
+    alloc_stats_reset();
+
+    IOQueueResult result = io_queue_ensure_available(&queue, 5);
+    CHECK(result == IO_QUEUE_OK);
+    check_queue_invariants(&queue);
+    CHECK(queue.storage.capacity - queue.len >= 5);
+    check_no_alloc();
+    check_unchanged(&queue, snapshot);
+    check_fifo_and_drain(&queue);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+    
+static void test_ensure_available_zero_additional(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 12;
+    size_t len = 10;
+    size_t cap = 15;
+    size_t max_cap = 20;
+    make(&queue, head, len, cap, max_cap);
+
+    QueueSnapshot snapshot = queue_snapshot_save(&queue);
+
+    alloc_stats_reset();
+
+    IOQueueResult result = io_queue_ensure_available(&queue, 0);
+    CHECK(result == IO_QUEUE_OK);
+    check_queue_invariants(&queue);
+    check_no_alloc();
+    check_unchanged(&queue, snapshot);
+    check_fifo_and_drain(&queue);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+static void test_ensure_available_growth_unwrapped(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 1;
+    size_t len = 8;
+    size_t cap = 10;
+    size_t max_cap = 20;
+    make(&queue, head, len, cap, max_cap);
+
+    IOQueueResult result = io_queue_ensure_available(&queue, 3);
+    CHECK(result == IO_QUEUE_OK);
+    check_queue_invariants(&queue);
+    CHECK(queue.storage.capacity - queue.len >= 3);
+    CHECK(queue.storage.capacity > cap);
+    CHECK(queue.storage.max_capacity == max_cap);
+    CHECK(queue.head == head);
+    check_fifo_and_drain(&queue);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+static void test_ensure_available_growth_unwrapped_head_in_last_slot(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 9;
+    size_t len = 1;
+    size_t cap = 10;
+    size_t max_cap = 20;
+    make(&queue, head, len, cap, max_cap);
+    
+    IOQueueResult result = io_queue_ensure_available(&queue, 10);
+    CHECK(result == IO_QUEUE_OK);
+    check_queue_invariants(&queue);
+    CHECK(queue.storage.capacity - queue.len >= 10);
+    CHECK(queue.storage.capacity > cap);
+    CHECK(queue.storage.max_capacity == max_cap);
+    CHECK(queue.head == head);
+    check_fifo_and_drain(&queue);
+    
     destroy_and_check(&queue);
 
     report_pass(__func__);
@@ -428,33 +541,37 @@ static void make(
     size_t max_cap
 )
 {
+    CHECK(len <= cap);
+    CHECK(cap == 0 ? head == 0 : head < cap);
     IOQueueResult result = io_queue_init(queue, cap, max_cap);
     CHECK(result == IO_QUEUE_OK);
 
-    for (size_t i = 0; i < len; i++) {
-        int j;
-        if (head + i >= len)
-            j = (int)i;
-        else
-            j = (int)(head + i);
+    size_t to_end = cap - head;
+    for (size_t p = 0; p < len; p++) {
+        size_t slot = (p < to_end) ? head + p : p - to_end;
 
-        queue->storage.data[j].cfd = (int)i;
-        queue->storage.data[j].generation = i;
+        queue->storage.data[slot].cfd = (int)p;
+        queue->storage.data[slot].generation = p;
     }
 
     queue->head = head;
     queue->len = len;
+
+    check_queue_invariants(queue);
 }
 
-static void check_fifo(IOQueue *queue)
+static void check_fifo_and_drain(IOQueue *queue)
 {
     size_t len = io_queue_len(queue);
-    for (size_t i = 0; i < len; i++) {
+
+    for (size_t p = 0; p < len; p++) {
         IOJob job = io_queue_pop_front_unchecked(queue);
 
-        CHECK(job.cfd == (int)i);
-        CHECK(job.generation == i);
+        CHECK(job.cfd == (int)p);
+        CHECK(job.generation == p);
     }
+
+    CHECK(io_queue_len(queue) == 0);
 }
 
 static void report_pass(const char *name)
