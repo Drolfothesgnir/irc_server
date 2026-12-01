@@ -58,9 +58,15 @@ static void test_ensure_available_no_growth_needed_wrapped(void);
 static void test_ensure_available_zero_additional(void);
 static void test_ensure_available_growth_unwrapped(void);
 static void test_ensure_available_growth_unwrapped_head_in_last_slot(void);
-static void test_ensure_available_growth_unwrapped_job_in_las_slot(void);
+static void test_ensure_available_growth_unwrapped_job_in_last_slot(void);
 static void test_ensure_available_growth_wrapped(void);
 static void test_ensure_available_growth_wrapped_full_queue(void);
+static void test_ensure_available_growth_wrapped_overlapping_move(void);
+static void test_ensure_available_growth_wrapped_more_than_requested(void);
+static void test_ensure_available_growth_from_zero(void);
+static void test_ensure_available_huge_additional(void);
+static void test_ensure_available_one_past_max(void);
+static void test_ensure_available_alloc_failed_wrapped(void);
 /* ENSURE AVAILABLE END */
 
 int main(void)
@@ -86,6 +92,15 @@ int main(void)
     test_ensure_available_zero_additional();
     test_ensure_available_growth_unwrapped();
     test_ensure_available_growth_unwrapped_head_in_last_slot();
+    test_ensure_available_growth_unwrapped_job_in_last_slot();
+    test_ensure_available_growth_wrapped();
+    test_ensure_available_growth_wrapped_full_queue();
+    test_ensure_available_growth_wrapped_overlapping_move();
+    test_ensure_available_growth_wrapped_more_than_requested();
+    test_ensure_available_growth_from_zero();
+    test_ensure_available_huge_additional();
+    test_ensure_available_one_past_max();
+    test_ensure_available_alloc_failed_wrapped();
 
     printf("[io_queue]: all tests passed.\n");
 
@@ -473,6 +488,214 @@ static void test_ensure_available_growth_unwrapped_head_in_last_slot(void)
     CHECK(queue.head == head);
     check_fifo_and_drain(&queue);
     
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+static void test_ensure_available_growth_unwrapped_job_in_last_slot(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 0;
+    size_t len = 10;
+    size_t cap = 10;
+    size_t max_cap = 20;
+    make(&queue, head, len, cap, max_cap);
+    
+    IOQueueResult result = io_queue_ensure_available(&queue, 10);
+    CHECK(result == IO_QUEUE_OK);
+    check_queue_invariants(&queue);
+    CHECK(queue.storage.capacity - queue.len >= 10);
+    CHECK(queue.storage.capacity > cap);
+    CHECK(queue.storage.max_capacity == max_cap);
+    CHECK(queue.head == head);
+    check_fifo_and_drain(&queue);
+    
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+static void test_ensure_available_growth_wrapped(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 5;
+    size_t len = 6;
+    size_t cap = 10;
+    size_t max_cap = 15;
+    make(&queue, head, len, cap, max_cap);
+    
+    IOQueueResult result = io_queue_ensure_available(&queue, 9);
+    CHECK(result == IO_QUEUE_OK);
+    check_queue_invariants(&queue);
+    CHECK(queue.storage.capacity - queue.len >= 9);
+    CHECK(queue.storage.capacity > cap);
+    CHECK(queue.storage.max_capacity == max_cap);
+    CHECK(queue.head == head + max_cap - cap);
+    check_fifo_and_drain(&queue);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+static void test_ensure_available_growth_wrapped_full_queue(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 5;
+    size_t len = 10;
+    size_t cap = 10;
+    size_t max_cap = 15;
+    make(&queue, head, len, cap, max_cap);
+    
+    IOQueueResult result = io_queue_ensure_available(&queue, 5);
+    CHECK(result == IO_QUEUE_OK);
+    check_queue_invariants(&queue);
+    CHECK(queue.storage.capacity - queue.len >= 5);
+    CHECK(queue.storage.capacity > cap);
+    CHECK(queue.storage.max_capacity == max_cap);
+    CHECK(queue.head == head + max_cap - cap);
+    check_fifo_and_drain(&queue);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+/*
+ * Storage growth is limited by max_capacity, so delta (1) is smaller
+ * than the number of jobs moved (5): source and destination overlap.
+ * Only memmove handles that; ASan reports memcpy-param-overlap otherwise.
+ */
+static void test_ensure_available_growth_wrapped_overlapping_move(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 1;
+    size_t len = 6;
+    size_t cap = 6;
+    size_t max_cap = 7;
+    make(&queue, head, len, cap, max_cap);
+
+    IOQueueResult result = io_queue_ensure_available(&queue, 1);
+    CHECK(result == IO_QUEUE_OK);
+    check_queue_invariants(&queue);
+    CHECK(queue.storage.capacity == 7);
+    CHECK(queue.head == head + (queue.storage.capacity - cap));
+    check_fifo_and_drain(&queue);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+/*
+ * Only 1 more slot is requested, but storage may grow by more (it
+ * doubles). delta must be the actual growth, not the requested one.
+ */
+static void test_ensure_available_growth_wrapped_more_than_requested(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 2;
+    size_t len = 4;
+    size_t cap = 4;
+    size_t max_cap = 64;
+    make(&queue, head, len, cap, max_cap);
+
+    IOQueueResult result = io_queue_ensure_available(&queue, 1);
+    CHECK(result == IO_QUEUE_OK);
+    check_queue_invariants(&queue);
+    CHECK(queue.storage.capacity - queue.len >= 1);
+    CHECK(queue.head == head + (queue.storage.capacity - cap));
+    check_fifo_and_drain(&queue);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+static void test_ensure_available_growth_from_zero(void)
+{
+    IOQueue queue = {0};
+    make(&queue, 0, 0, 0, 8);
+
+    IOQueueResult result = io_queue_ensure_available(&queue, 5);
+    CHECK(result == IO_QUEUE_OK);
+    check_queue_invariants(&queue);
+    CHECK(queue.storage.capacity >= 5);
+    CHECK(queue.head == 0);
+    CHECK(queue.len == 0);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+/*
+ * len + additional overflows size_t; must be MAX_CAPACITY, not OK.
+ */
+static void test_ensure_available_huge_additional(void)
+{
+    IOQueue queue = {0};
+    make(&queue, 3, 4, 5, 10);
+    QueueSnapshot snapshot = queue_snapshot_save(&queue);
+
+    alloc_stats_reset();
+    IOQueueResult result = io_queue_ensure_available(&queue, SIZE_MAX);
+    CHECK(result == IO_QUEUE_MAX_CAPACITY);
+    check_queue_invariants(&queue);
+    check_no_alloc();
+    check_unchanged(&queue, snapshot);
+    check_fifo_and_drain(&queue);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+/*
+ * max_capacity - len + 1 is the smallest request that must fail.
+ */
+static void test_ensure_available_one_past_max(void)
+{
+    IOQueue queue = {0};
+    make(&queue, 3, 4, 5, 10);
+    QueueSnapshot snapshot = queue_snapshot_save(&queue);
+
+    alloc_stats_reset();
+    IOQueueResult result = io_queue_ensure_available(&queue, 7);
+    CHECK(result == IO_QUEUE_MAX_CAPACITY);
+    check_queue_invariants(&queue);
+    check_no_alloc();
+    check_unchanged(&queue, snapshot);
+    check_fifo_and_drain(&queue);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+static void test_ensure_available_alloc_failed_wrapped(void)
+{
+    IOQueue queue = {0};
+    make(&queue, 3, 4, 5, 10);
+    QueueSnapshot snapshot = queue_snapshot_save(&queue);
+
+    alloc_stats_reset();
+    force_alloc_fail(1);
+    IOQueueResult result = io_queue_ensure_available(&queue, 3);
+    force_alloc_fail(0);
+
+    CHECK(result == IO_QUEUE_ALLOC_FAILED);
+    check_queue_invariants(&queue);
+    CHECK(alloc_stats.free_calls == 0);
+    check_unchanged(&queue, snapshot);
+    check_fifo_and_drain(&queue);
+
     destroy_and_check(&queue);
 
     report_pass(__func__);
