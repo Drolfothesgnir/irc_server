@@ -69,6 +69,16 @@ static void test_ensure_available_one_past_max(void);
 static void test_ensure_available_alloc_failed_wrapped(void);
 /* ENSURE AVAILABLE END */
 
+/* PUSH BACK UNCHECKED */
+static void test_push_back_unchecked_unwrapped(void);
+static void test_push_back_unchecked_wrapped(void);
+static void test_push_back_unchecked_unwrapped_to_wrapped(void);
+static void test_push_back_unchecked_after_growth(void);
+static void test_push_back_unchecked_unwrapped_head_not_zero(void);
+static void test_push_back_unchecked_empty_head_not_zero(void);
+static void test_push_back_unchecked_fills_last_slot(void);
+/* PUSH BACK UNCHECKED END */
+
 int main(void)
 {
     test_init_valid();
@@ -101,6 +111,14 @@ int main(void)
     test_ensure_available_huge_additional();
     test_ensure_available_one_past_max();
     test_ensure_available_alloc_failed_wrapped();
+
+    test_push_back_unchecked_wrapped();
+    test_push_back_unchecked_unwrapped();
+    test_push_back_unchecked_unwrapped_to_wrapped();
+    test_push_back_unchecked_after_growth();
+    test_push_back_unchecked_unwrapped_head_not_zero();
+    test_push_back_unchecked_empty_head_not_zero();
+    test_push_back_unchecked_fills_last_slot();
 
     printf("[io_queue]: all tests passed.\n");
 
@@ -694,6 +712,196 @@ static void test_ensure_available_alloc_failed_wrapped(void)
     check_queue_invariants(&queue);
     CHECK(alloc_stats.free_calls == 0);
     check_unchanged(&queue, snapshot);
+    check_fifo_and_drain(&queue);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+static void test_push_back_unchecked_unwrapped(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 0;
+    size_t len = 5;
+    size_t cap = 10;
+    size_t max_cap = 20;
+    size_t back = head + len;
+    make(&queue, head, len, cap, max_cap);
+
+    alloc_stats_reset();
+
+    io_queue_push_back_unchecked(&queue, 5, 5);
+    check_queue_invariants(&queue);
+    CHECK(queue.len == len + 1);
+    CHECK(queue.head == head);
+    check_no_alloc();
+    CHECK(queue.storage.data[back].cfd == 5);
+    CHECK(queue.storage.data[back].generation == 5);
+    check_fifo_and_drain(&queue);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+static void test_push_back_unchecked_wrapped(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 8;
+    size_t len = 5;
+    size_t cap = 10;
+    size_t max_cap = 20;
+    size_t back = len - (cap - head);
+    make(&queue, head, len, cap, max_cap);
+
+    alloc_stats_reset();
+
+    io_queue_push_back_unchecked(&queue, 5, 5);
+    check_queue_invariants(&queue);
+    CHECK(queue.len == len + 1);
+    CHECK(queue.head == head);
+    check_no_alloc();
+    CHECK(queue.storage.data[back].cfd == 5);
+    CHECK(queue.storage.data[back].generation == 5);
+    check_fifo_and_drain(&queue);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+static void test_push_back_unchecked_unwrapped_to_wrapped(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 5;
+    size_t len = 5;
+    size_t cap = 10;
+    size_t max_cap = 20;
+    size_t back = 0;
+    make(&queue, head, len, cap, max_cap);
+
+    alloc_stats_reset();
+
+    io_queue_push_back_unchecked(&queue, 5, 5);
+    check_queue_invariants(&queue);
+    CHECK(queue.len == len + 1);
+    CHECK(queue.head == head);
+    check_no_alloc();
+    CHECK(queue.storage.data[back].cfd == 5);
+    CHECK(queue.storage.data[back].generation == 5);
+    check_fifo_and_drain(&queue);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+static void test_push_back_unchecked_after_growth(void)
+{
+    IOQueue queue = {0};
+
+    size_t old_head = 5;
+    size_t old_len = 10;
+    size_t old_cap = 10;
+    size_t old_max_cap = 20;
+    size_t back = old_len - (old_cap - old_head);
+    make(&queue, old_head, old_len, old_cap, old_max_cap);
+
+    IOQueueResult result = io_queue_ensure_available(&queue, 10);
+    CHECK(result == IO_QUEUE_OK);
+
+    alloc_stats_reset();
+
+    io_queue_push_back_unchecked(&queue, 10, 10);
+    check_queue_invariants(&queue);
+    CHECK(queue.len == old_len + 1);
+    CHECK(queue.head == old_head + (old_max_cap - old_cap));
+    check_no_alloc();
+    CHECK(queue.storage.data[back].cfd == 10);
+    CHECK(queue.storage.data[back].generation == 10);
+    check_fifo_and_drain(&queue);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+/*
+ * Unwrapped queue that does not start at slot 0: the new job goes to
+ * head + len, so a push that ignores head writes to the wrong slot.
+ */
+static void test_push_back_unchecked_unwrapped_head_not_zero(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 3;
+    size_t len = 4;
+    size_t cap = 10;
+    size_t max_cap = 20;
+    size_t back = head + len;
+    make(&queue, head, len, cap, max_cap);
+
+    alloc_stats_reset();
+
+    io_queue_push_back_unchecked(&queue, (int)len, len);
+    check_queue_invariants(&queue);
+    CHECK(queue.len == len + 1);
+    CHECK(queue.head == head);
+    check_no_alloc();
+    CHECK(queue.storage.data[back].cfd == (int)len);
+    CHECK(queue.storage.data[back].generation == len);
+    check_fifo_and_drain(&queue);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+/*
+ * Empty queue whose head is in the middle (as after pops): the first
+ * job must go to slot head, not to slot 0.
+ */
+static void test_push_back_unchecked_empty_head_not_zero(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 7;
+    size_t cap = 10;
+    make(&queue, head, 0, cap, 20);
+
+    io_queue_push_back_unchecked(&queue, 0, 0);
+    check_queue_invariants(&queue);
+    CHECK(queue.len == 1);
+    CHECK(queue.head == head);
+    CHECK(queue.storage.data[head].cfd == 0);
+    check_fifo_and_drain(&queue);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+/*
+ * The push fills the last free slot: afterwards len == capacity.
+ */
+static void test_push_back_unchecked_fills_last_slot(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 3;
+    size_t len = 9;
+    size_t cap = 10;
+    size_t back = len - (cap - head);      /* slot 2, just before head */
+    make(&queue, head, len, cap, 20);
+
+    io_queue_push_back_unchecked(&queue, (int)len, len);
+    check_queue_invariants(&queue);
+    CHECK(queue.len == queue.storage.capacity);
+    CHECK(queue.storage.data[back].cfd == (int)len);
     check_fifo_and_drain(&queue);
 
     destroy_and_check(&queue);
