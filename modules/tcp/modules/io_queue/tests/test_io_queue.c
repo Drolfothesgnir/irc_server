@@ -79,6 +79,13 @@ static void test_push_back_unchecked_empty_head_not_zero(void);
 static void test_push_back_unchecked_fills_last_slot(void);
 /* PUSH BACK UNCHECKED END */
 
+/* POP FRONT UNCHECKED */
+static void test_pop_front_unchecked_wrapped_to_unwrapped(void);
+static void test_pop_front_unchecked_unwrapped(void);
+static void test_pop_front_unchecked_last_job(void);
+static void test_pop_front_unchecked_after_growth(void);
+/* POP FRONT UNCHECKED END */
+
 int main(void)
 {
     test_init_valid();
@@ -112,13 +119,18 @@ int main(void)
     test_ensure_available_one_past_max();
     test_ensure_available_alloc_failed_wrapped();
 
-    test_push_back_unchecked_wrapped();
     test_push_back_unchecked_unwrapped();
+    test_push_back_unchecked_wrapped();
     test_push_back_unchecked_unwrapped_to_wrapped();
     test_push_back_unchecked_after_growth();
     test_push_back_unchecked_unwrapped_head_not_zero();
     test_push_back_unchecked_empty_head_not_zero();
     test_push_back_unchecked_fills_last_slot();
+
+    test_pop_front_unchecked_wrapped_to_unwrapped();
+    test_pop_front_unchecked_unwrapped();
+    test_pop_front_unchecked_last_job();
+    test_pop_front_unchecked_after_growth();
 
     printf("[io_queue]: all tests passed.\n");
 
@@ -903,6 +915,176 @@ static void test_push_back_unchecked_fills_last_slot(void)
     CHECK(queue.len == queue.storage.capacity);
     CHECK(queue.storage.data[back].cfd == (int)len);
     check_fifo_and_drain(&queue);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+static void test_pop_front_unchecked_wrapped_to_unwrapped(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 9;
+    size_t len = 5;
+    size_t cap = 10;
+    size_t max_cap = 20;
+    make(&queue, head, len, cap, max_cap);
+    QueueSnapshot snapshot = queue_snapshot_save(&queue);
+
+    alloc_stats_reset();
+
+    IOJob job = io_queue_pop_front_unchecked(&queue);
+    check_queue_invariants(&queue);
+    check_no_alloc();
+    CHECK(queue.len == len - 1);
+    CHECK(queue.head == 0);
+    CHECK(queue.storage.data == snapshot.data);
+    CHECK(queue.storage.data[head].cfd == 0);
+    CHECK(queue.storage.data[head].generation == 0);
+    CHECK(queue.storage.capacity == snapshot.capacity);
+    CHECK(queue.storage.max_capacity == snapshot.max_capacity);
+    
+    for (size_t p = 0; p < len - 1; p++) {
+        CHECK(queue.storage.data[p].cfd == (int)(p + 1));
+        CHECK(queue.storage.data[p].generation == p + 1);
+    }
+
+    CHECK(job.cfd == 0);
+    CHECK(job.generation == 0);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+static void test_pop_front_unchecked_unwrapped(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 2;
+    size_t len = 5;
+    size_t cap = 10;
+    size_t max_cap = 20;
+    make(&queue, head, len, cap, max_cap);
+    QueueSnapshot snapshot = queue_snapshot_save(&queue);
+
+    alloc_stats_reset();
+
+    IOJob job = io_queue_pop_front_unchecked(&queue);
+    check_queue_invariants(&queue);
+    check_no_alloc();
+    CHECK(queue.len == len - 1);
+    CHECK(queue.head ==  head + 1);
+    CHECK(queue.storage.data == snapshot.data);
+    CHECK(queue.storage.data[head].cfd == 0);
+    CHECK(queue.storage.data[head].generation == 0);
+    CHECK(queue.storage.capacity == snapshot.capacity);
+    CHECK(queue.storage.max_capacity == snapshot.max_capacity);
+    
+    for (size_t p = 0; p < len - 1; p++) {
+        size_t idx = head + p + 1;
+        CHECK(queue.storage.data[idx].cfd == (int)(p + 1));
+        CHECK(queue.storage.data[idx].generation == p + 1);
+    }
+
+    CHECK(job.cfd == 0);
+    CHECK(job.generation == 0);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+static void test_pop_front_unchecked_last_job(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 2;
+    size_t len = 1;
+    size_t cap = 10;
+    size_t max_cap = 20;
+    make(&queue, head, len, cap, max_cap);
+    QueueSnapshot snapshot = queue_snapshot_save(&queue);
+
+    alloc_stats_reset();
+
+    IOJob job = io_queue_pop_front_unchecked(&queue);
+    check_queue_invariants(&queue);
+    check_no_alloc();
+    CHECK(queue.len == 0);
+    CHECK(queue.head ==  head + 1);
+    CHECK(queue.storage.data == snapshot.data);
+    CHECK(queue.storage.data[head].cfd == 0);
+    CHECK(queue.storage.data[head].generation == 0);
+    CHECK(queue.storage.capacity == snapshot.capacity);
+    CHECK(queue.storage.max_capacity == snapshot.max_capacity);
+
+    CHECK(job.cfd == 0);
+    CHECK(job.generation == 0);
+
+    destroy_and_check(&queue);
+
+    report_pass(__func__);
+}
+
+/*
+ * This test checks that pop wraps correctly in a buffer
+ * that has just grown.
+ */
+static void test_pop_front_unchecked_after_growth(void)
+{
+    IOQueue queue = {0};
+
+    size_t head = 8;
+    size_t len = 5;
+    size_t cap = 10;
+    size_t max_cap = 20;
+    make(&queue, head, len, cap, max_cap);
+    QueueSnapshot snapshot = queue_snapshot_save(&queue);
+
+    alloc_stats_reset();
+
+    IOJob job = io_queue_pop_front_unchecked(&queue);
+    check_queue_invariants(&queue);
+    check_no_alloc();
+    CHECK(queue.len == len - 1);
+    CHECK(queue.head ==  head + 1);
+    CHECK(queue.storage.data == snapshot.data);
+    CHECK(queue.storage.data[head].cfd == 0);
+    CHECK(queue.storage.data[head].generation == 0);
+    CHECK(queue.storage.capacity == snapshot.capacity);
+    CHECK(queue.storage.max_capacity == snapshot.max_capacity);
+
+    CHECK(job.cfd == 0);
+    CHECK(job.generation == 0);
+
+    IOQueueResult result = io_queue_ensure_available(&queue, 10);
+    CHECK(result == IO_QUEUE_OK);
+
+    size_t delta = queue.storage.capacity - snapshot.capacity;
+    snapshot = queue_snapshot_save(&queue);
+
+    alloc_stats_reset();
+
+    job = io_queue_pop_front_unchecked(&queue);
+    check_queue_invariants(&queue);
+    check_no_alloc();
+    CHECK(queue.len == len - 2);
+    CHECK(queue.head == 0);
+    CHECK(queue.storage.data == snapshot.data);
+    CHECK(queue.storage.data[head + delta + 1].cfd == 1);
+    CHECK(queue.storage.data[head + delta + 1].generation == 1);
+    CHECK(queue.storage.capacity == snapshot.capacity);
+    CHECK(queue.storage.max_capacity == snapshot.max_capacity);
+
+    CHECK(job.cfd == 1);
+    CHECK(job.generation == 1);
+    
+    for (size_t p = 0; p < len - 2; p++) {
+        CHECK(queue.storage.data[p].cfd == (int)(p + 2));
+        CHECK(queue.storage.data[p].generation == p + 2);
+    }
 
     destroy_and_check(&queue);
 
