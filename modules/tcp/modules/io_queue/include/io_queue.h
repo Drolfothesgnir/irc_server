@@ -64,7 +64,7 @@ typedef enum {
  *
  * CLIENT RESPONSIBILITIES:
  *  - The client must:
- *      - not call any JobStorage_* methods on the mbedded storage;
+ *      - not call any JobStorage_* methods on the embedded storage;
  *        use the io_queue_* functions.
  *
  *  - Exception: ownership transfer, as described in OWNERSHIP,

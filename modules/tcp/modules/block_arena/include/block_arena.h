@@ -1,0 +1,102 @@
+#ifndef BLOCK_ARENA_H
+#define BLOCK_ARENA_H
+
+#include <stdint.h>
+#include <stddef.h>
+
+#include "typed_storage.h"
+
+#define NO_BLOCK SIZE_MAX
+
+#ifndef BLOCK_ARENA_BLOCK_SIZE
+#define BLOCK_ARENA_BLOCK_SIZE 128
+#endif
+
+typedef enum {
+    BLOCK_ARENA_OK,
+    BLOCK_ARENA_MAX_CAPACITY,
+    BLOCK_ARENA_ALLOC_FAILED,
+    BLOCK_ARENA_INVALID_BOUNDS
+} BlockArenaResult;
+
+/*
+ * BLOCK ARENA MODULE CONTRACT
+ *
+ * NOTATION:
+ *  - blocks   == storage.data.
+ *  - capacity == storage.capacity.
+ *
+ * DEPENDENCIES:
+ *  - The embedded storage object is governed by the
+ *    typed_storage module contract.
+ *
+ *  - All arena operations preserve the invariants of
+ *    the embedded storage object.
+ *
+ * BLOCK ARENA ZERO STATE:
+ *  - storage is in its zero state as defined by typed_storage.
+ *
+ *  - free_head == 0.
+ *
+ *  - free_count == 0.
+ *
+ * BLOCK STATES:
+ *  - The FREE LIST is the chain that starts at free_head and
+ *    contains free_count blocks (empty if free_count == 0).
+ *
+ *  - A block is FREE if it is in the free list.
+ *
+ *  - Otherwise, the block is OWNED: it is part of a chain that
+ *    was returned by block_arena_write_unchecked() and has not
+ *    been discarded yet.
+ *
+ *  - free_head is meaningful ONLY when free_count > 0.
+ * CHAINS:
+ *  - The CHAIN starting at block i is
+ *    blocks[i] -> blocks[blocks[i].next] -> ... up to (excluding) NO_BLOCK.
+ *
+ *  - A block to whom no other block refers through next is a HEAD block.
+ *
+ *  - A block with next == NO_BLOCK is a TAIL block.
+ *
+ * OPERATIONS:
+ *  - All operations preserve the invariants of valid arena objects.
+ *
+ *  - block_arena_destroy() resets the arena to its zero state.
+ *
+ * OWNERSHIP:
+ *  - Each arena exclusively owns its embedded storage object.
+ *
+ *  - The embedded storage exclusively owns its allocation according
+ *    to the typed_storage module contract.
+ *
+ *  - An arena object must not be copied by value, except to transfer
+ *    ownership: after copying *src into a zero-state *dst, *src must
+ *    immediately be reset to ZERO STATE (storage in zero state,
+ *    free_head == 0 and free_count == 0).
+ *    Pointers into the allocation remain valid.
+ *
+ * CLIENT RESPONSIBILITIES:
+ *  - The client must:
+ *      - not call any BlockStorage_* methods on the embedded storage;
+ *        use the block_arena_* functions.
+ *
+ *  - Exception: ownership transfer, as described in OWNERSHIP,
+ *    requires resetting the source fields directly.
+ */
+
+typedef struct {
+    size_t next;
+    size_t used;
+    unsigned char data[BLOCK_ARENA_BLOCK_SIZE];
+} ArenaBlock;
+
+DECLARE_TYPED_STORAGE(BlockStorage, ArenaBlock)
+
+typedef struct {
+    BlockStorage storage;
+    size_t free_head;
+    size_t free_count;
+} BlockArena;
+
+#endif
