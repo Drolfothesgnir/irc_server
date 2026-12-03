@@ -51,6 +51,7 @@ typedef enum {
  *    been discarded yet.
  *
  *  - free_head is meaningful ONLY when free_count > 0.
+ *
  * CHAINS:
  *  - The CHAIN starting at block i is
  *    blocks[i] -> blocks[blocks[i].next] -> ... up to (excluding) NO_BLOCK.
@@ -63,6 +64,12 @@ typedef enum {
  *  - All operations preserve the invariants of valid arena objects.
  *
  *  - block_arena_destroy() resets the arena to its zero state.
+ *
+ *  - Growth never changes the index of an existing block; it only
+ *    adds new blocks at higher indices.
+ *
+ *  - After block_arena_destroy(), all chains cease to exist; stored
+ *    HEAD/TAIL indices must not be used anymore.
  *
  * OWNERSHIP:
  *  - Each arena exclusively owns its embedded storage object.
@@ -81,10 +88,30 @@ typedef enum {
  *      - not call any BlockStorage_* methods on the embedded storage;
  *        use the block_arena_* functions.
  *
+ *      - not modify free_head, free_count, or next/used fields of
+ *        any block directly.
+ *
+ *      - discard every chain returned by block_arena_write_unchecked()
+ *        exactly once, by passing its HEAD block.
+ *
+ *      - refer to blocks by index. Pointers obtained from the
+ *        arena become invalid after any operation that
+ *        may grow it.
+ *
  *  - Exception: ownership transfer, as described in OWNERSHIP,
  *    requires resetting the source fields directly.
  */
 
+/*
+ * INVARIANT:
+ *  - used <= BLOCK_ARENA_BLOCK_SIZE.
+ *
+ *  - Bytes in data[0, used) are initialized and readable.
+ *
+ *  - Constraints on next, and on used depending on whether the
+ *    block is FREE or OWNED, are part of the
+ *    BlockArena invariant.
+ */
 typedef struct {
     size_t next;
     size_t used;
@@ -93,6 +120,42 @@ typedef struct {
 
 DECLARE_TYPED_STORAGE(BlockStorage, ArenaBlock)
 
+/*
+ * INVARIANT:
+ *  - storage satisfies the invariants defined by 
+ *    the typed_storage module.
+ *
+ *  - free_count <= storage.capacity.
+ *
+ *  - For each block:
+ *      - next == NO_BLOCK OR next < stroage.capacity.
+ *
+ *  - Otherwise:
+ *      - block.next < storage.capacity.
+ *
+ *  - No two different blocks with next != NO_BLOCK have the same
+ *    next value.
+ *    // Every block has at most one predecessor.
+ *
+ *  - Following next from any block reaches NO_BLOCK in at most
+ *    capacity steps.
+ *    // No cycles.
+ *
+ *  - If free_count > 0:
+ *      - free_head < storage.capacity.
+ *
+ *      - free_head is a HEAD block.
+ *
+ *      - The chain starting at free_head has exactly free_count
+ *        blocks (its last block is a TAIL).
+ *
+ *  - For each FREE block: used == 0.
+ *
+ *  - For each OWNED block:
+ *      - If it is a TAIL: 0 < used <= BLOCK_ARENA_BLOCK_SIZE.
+ *
+ *      - Otherwise: used == BLOCK_ARENA_BLOCK_SIZE.
+ */
 typedef struct {
     BlockStorage storage;
     size_t free_head;
