@@ -128,10 +128,7 @@ DECLARE_TYPED_STORAGE(BlockStorage, ArenaBlock)
  *  - free_count <= storage.capacity.
  *
  *  - For each block:
- *      - next == NO_BLOCK OR next < stroage.capacity.
- *
- *  - Otherwise:
- *      - block.next < storage.capacity.
+ *      - next == NO_BLOCK OR next < storage.capacity.
  *
  *  - No two different blocks with next != NO_BLOCK have the same
  *    next value.
@@ -161,5 +158,41 @@ typedef struct {
     size_t free_head;
     size_t free_count;
 } BlockArena;
+
+/*
+ * PRE:
+ *  - arena must point to a readable, writable BlockArena object
+ *    in zero state.
+ *
+ * POST (BLOCK_ARENA_OK):
+ *  - arena->free_count == initial_block_capacity.
+ *
+ *  - arena->storage satisfies the STORAGE_OK
+ *    postconditions of BlockStorage_init().
+ *
+ * POST (BLOCK_ARENA_INVALID_BOUNDS):
+ * POST (BLOCK_ARENA_ALLOC_FAILED):
+ *  - arena remains in zero state.
+ *
+ *  - No memory is allocated or freed.
+ *
+ * RESULT (in priority order):
+ *  - If initial_block_capacity > max_blocks:
+ *      returns BLOCK_ARENA_INVALID_BOUNDS.
+ *
+ *  - If max_blocks > SIZE_MAX / sizeof(ArenaBlock):
+ *      returns BLOCK_ARENA_INVALID_BOUNDS.
+ *
+ *  - If memory allocation fails:
+ *      returns BLOCK_ARENA_ALLOC_FAILED.
+ *
+ *  - Otherwise:
+ *      returns BLOCK_ARENA_OK.
+ */
+BlockArenaResult block_arena_init(
+    BlockArena *arena,
+    size_t initial_block_capacity,
+    size_t max_blocks
+);
 
 #endif
