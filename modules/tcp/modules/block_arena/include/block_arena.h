@@ -110,7 +110,7 @@ typedef enum {
  *
  *  - Bytes in data[0, used) are initialized and readable.
  *
- *  - Constraints on next, and on used depending on whether the
+ *  - Constraints on next, depending on whether the
  *    block is FREE or OWNED, are part of the
  *    BlockArena invariant.
  */
@@ -147,8 +147,6 @@ DECLARE_TYPED_STORAGE(BlockStorage, ArenaBlock)
  *
  *      - The chain starting at free_head has exactly free_count
  *        blocks (its last block is a TAIL).
- *
- *  - For each FREE block: used == 0.
  *
  *  - For each OWNED block:
  *      - If it is a TAIL: 0 < used <= BLOCK_ARENA_BLOCK_SIZE.
@@ -265,6 +263,82 @@ BlockArenaResult block_arena_init(
 BlockArenaResult block_arena_ensure_available_bytes(
     BlockArena *arena,
     size_t additional_bytes
+);
+
+/*
+ * NOTATION:
+ *  - block_size == BLOCK_ARENA_BLOCK_SIZE.
+ *
+ *  - storage_data == arena->storage.data.
+ *
+ *  - needed == len / block_size + (len % block_size != 0).
+ *
+ *  - next_n(start_block, n) == index of a block which is n steps
+ *                              away from start_block.
+ * PRE:
+ *  - arena points to a valid, readable, writable BlockArena object,
+ *    whose invariants hold.
+ *
+ *  - arena->free_count >= needed.
+ *
+ *  - If len > 0:
+ *      - data[0, len) must be readable bytes.
+ *
+ *  - head_block != NULL.
+ *
+ *  - tail_block != NULL.
+ *
+ * POST:
+ *  - No memory allocated or freed.
+ *
+ *  - If len == 0:
+ *      - The entire arena remain unchanged.
+ *
+ *      - *head_block == old(*head_block).
+ *
+ *      - *tail_block == old(*tail_block).
+ *
+ *  - Otherwise:
+ *      - arena->free_count == old(arena->free_count) - needed.
+ *
+ *      - *head_block == index of the HEAD block of the CHAIN
+ *        of OWNED blocks which contain copy of data.
+ *
+ *      - *tail_block == index of the TAIL block of the CHAIN
+ *        of OWNED blocks which contain copy of data.
+ *
+ *      - If len <= block_size:
+ *          - storage_data[*head_block].data contains a copy
+ *            of data in slots [0, len).
+ *
+ *          - *head_block == *tail_block.
+ *
+ *          - storage_data[*head_block] is TAIL block.
+ *
+ *          - storage_data[*head_block].used == len.
+ *
+ *      - Otherwise:
+ *          - For n in [0, needed - 1):
+ *              - storage_data[next_n(*head_block, n)].data contains
+ *                bytes in range [block_size * n, block_size * (n + 1))
+ *                of data in slots [0, block_size).
+ *
+ *              - storage_data[next_n(*head_block, n)].used == block_size.
+ *
+ *          - storage_data[*tail_block].data contains bytes in
+ *            range [block_size(needed - 1), len) of data in slots
+ *            [0, len % block_size).
+ *
+ *          // NOTE: Remember len = 128 and len = 256 as test cases.
+ *          - storage_data[*tail_block].used == len - block_size
+ *                                              * (needed - 1).
+ */
+void block_arena_write_unchecked(
+    BlockArena *arena,
+    const unsigned char *data,
+    size_t len,
+    size_t *head_block,
+    size_t *tail_block
 );
 
 #endif
