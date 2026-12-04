@@ -60,6 +60,8 @@ typedef enum {
  *
  *  - A block with next == NO_BLOCK is a TAIL block.
  *
+ *  - The arena can have only one chain of FREE blocks.
+ *
  * OPERATIONS:
  *  - All operations preserve the invariants of valid arena objects.
  *
@@ -193,6 +195,76 @@ BlockArenaResult block_arena_init(
     BlockArena *arena,
     size_t initial_block_capacity,
     size_t max_blocks
+);
+
+/*
+ * NOTATION:
+ *  - block_size == BLOCK_ARENA_BLOCK_SIZE.
+ *
+ *  - free_count == arena->free_count.
+ *
+ *  - capacity == arena->storage.capacity.
+ *
+ *  - max_capacity == arena->storage.max_capacity.
+ *
+ *  - delta_blocks == capacity - old(capacity).
+ *
+ *  - needed == additional_bytes / block_size
+ *              + (additionaL_bytes % block_size != 0).
+ *
+ * PRE:
+ *  - arena points to a valid, readable, writable BlockArena object,
+ *    whose invariants hold.
+ *
+ * POST (BLOCK_ARENA_OK):
+ *  - free_count >= needed.
+ *
+ *  - max_capacity == old(max_capacity).
+ *
+ *  - If needed <= old(free_count):
+ *      - The entire arena remains unchanged.
+ *
+ *      - No memory is allocated or freed.
+ *
+ *  - Otherwise (growth):
+ *      - capacity > old(capacity).
+ *
+ *      - Any pointers into old(arena->storage.data) become invalid.
+ *
+ *      - free_count == old(free_count) + delta_blocks.
+ *
+ *      - OWNED blocks fields and indexes in arena->storage.data
+ *        remain unchanged.
+ *
+ *      - arena->free_head == old(capacity).
+ *
+ *      - Every block in [old(capacity), capacity) is FREE.
+ *
+ *      - Every block in [0, old(capacity)) keeps its state
+ *        (FREE or OWNED); OWNED blocks keep their next, used
+ *        and data.
+ *
+ * POST (BLOCK_ARENA_MAX_CAPACITY):
+ * POST (BLOCK_ARENA_ALLOC_FAILED):
+ *  - The entire arena remains unchanged.
+ *
+ *  - No memory is allocated or freed.
+ *
+ * RESULT (in priority order):
+ *  - If additional_bytes / block_size <= old(free_count):
+ *      - returns BLOCK_ARENA_OK.
+ *
+ *  - If needed > max_capacity - (old(capacity) - old(free_count)):
+ *      - returns BLOCK_ARENA_MAX_CAPACITY.
+ *
+ *  - Otherwise, the result corresponds to BlockStorage_ensure_capacity():
+ *      - STORAGE_ALLOC_FAILED -> BLOCK_ARENA_ALLOC_FAILED.
+ *
+ *      - STORAGE_OK -> BLOCK_ARENA_OK.
+ */
+BlockArenaResult block_arena_ensure_available_bytes(
+    BlockArena *arena,
+    size_t additional_bytes
 );
 
 #endif
