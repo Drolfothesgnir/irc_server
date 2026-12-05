@@ -13,11 +13,19 @@
 #endif
 
 typedef enum {
-    BLOCK_ARENA_OK,
+    BLOCK_ARENA_OK = 0,
     BLOCK_ARENA_MAX_CAPACITY,
     BLOCK_ARENA_ALLOC_FAILED,
     BLOCK_ARENA_INVALID_BOUNDS
 } BlockArenaResult;
+
+/*
+ * DESIGN NOTES:
+ *  - Each chain is owned by exactly one stream; blocks are never shared.
+ *  - Block size is a compile-time constant (BLOCK_ARENA_BLOCK_SIZE).
+ *  - Streams store head and tail; discard is O(1) (debug builds verify).
+ *  - FREE blocks' used is meaningless; write sets used on every block.
+ */
 
 /*
  * BLOCK ARENA MODULE CONTRACT
@@ -94,7 +102,8 @@ typedef enum {
  *        any block directly.
  *
  *      - discard every chain returned by block_arena_write_unchecked()
- *        exactly once, by passing its HEAD block.
+ *        exactly once, by passing its HEAD block, TAIL block and
+ *        number of blocks.
  *
  *      - refer to blocks by index. Pointers obtained from the
  *        arena become invalid after any operation that
@@ -208,7 +217,7 @@ BlockArenaResult block_arena_init(
  *  - delta_blocks == capacity - old(capacity).
  *
  *  - needed == additional_bytes / block_size
- *              + (additionaL_bytes % block_size != 0).
+ *              + (additional_bytes % block_size != 0).
  *
  * PRE:
  *  - arena points to a valid, readable, writable BlockArena object,
@@ -231,11 +240,6 @@ BlockArenaResult block_arena_init(
  *
  *      - free_count == old(free_count) + delta_blocks.
  *
- *      - OWNED blocks fields and indexes in arena->storage.data
- *        remain unchanged.
- *
- *      - arena->free_head == old(capacity).
- *
  *      - Every block in [old(capacity), capacity) is FREE.
  *
  *      - Every block in [0, old(capacity)) keeps its state
@@ -249,7 +253,7 @@ BlockArenaResult block_arena_init(
  *  - No memory is allocated or freed.
  *
  * RESULT (in priority order):
- *  - If additional_bytes / block_size <= old(free_count):
+ *  - If needed <= old(free_count):
  *      - returns BLOCK_ARENA_OK.
  *
  *  - If needed > max_capacity - (old(capacity) - old(free_count)):
@@ -269,7 +273,7 @@ BlockArenaResult block_arena_ensure_available_bytes(
  * NOTATION:
  *  - block_size == BLOCK_ARENA_BLOCK_SIZE.
  *
- *  - storage_data == arena->storage.data.
+ *  - blocks == arena->storage.data.
  *
  *  - needed == len / block_size + (len % block_size != 0).
  *
@@ -281,57 +285,33 @@ BlockArenaResult block_arena_ensure_available_bytes(
  *
  *  - arena->free_count >= needed.
  *
- *  - If len > 0:
- *      - data[0, len) must be readable bytes.
+ *  - len > 0.
  *
- *  - head_block != NULL.
+ *  - data points to at least len readable bytes.
  *
- *  - tail_block != NULL.
+ *  - head_block and tail_block point ot writable size_t objects.
  *
  * POST:
- *  - No memory allocated or freed.
+ *  - arena->free_count == old(arena->free_count) - needed.
  *
- *  - If len == 0:
- *      - The entire arena remain unchanged.
+ *  - *head_block is the HEAD and *tail_block is the TAIL of a new
+ *    chain of exactly needed blocks, all of which were FREE before
+ *    the call and are OWNED now.
  *
- *      - *head_block == old(*head_block).
+ *  - next_n(*head_block, needed - 1) == *tail_block.
  *
- *      - *tail_block == old(*tail_block).
+ *  // NOTE: Remember len = 128 and len = 256 as test cases.
+ *  - For each n in [0, needed):
+ *      - b == next_n(*head_block, n).
+ *      - blocks[b].used == min(block_size, len - n * block_size).
+ *      - blocks[b].data[0, used) == data[n * block_size,
+ *                                        n * block_size + used).
  *
- *  - Otherwise:
- *      - arena->free_count == old(arena->free_count) - needed.
+ *  - No memory is allocated or freed.
  *
- *      - *head_block == index of the HEAD block of the CHAIN
- *        of OWNED blocks which contain copy of data.
+ *  - storage fields remain unchanged.
  *
- *      - *tail_block == index of the TAIL block of the CHAIN
- *        of OWNED blocks which contain copy of data.
- *
- *      - If len <= block_size:
- *          - storage_data[*head_block].data contains a copy
- *            of data in slots [0, len).
- *
- *          - *head_block == *tail_block.
- *
- *          - storage_data[*head_block] is TAIL block.
- *
- *          - storage_data[*head_block].used == len.
- *
- *      - Otherwise:
- *          - For n in [0, needed - 1):
- *              - storage_data[next_n(*head_block, n)].data contains
- *                bytes in range [block_size * n, block_size * (n + 1))
- *                of data in slots [0, block_size).
- *
- *              - storage_data[next_n(*head_block, n)].used == block_size.
- *
- *          - storage_data[*tail_block].data contains bytes in
- *            range [block_size(needed - 1), len) of data in slots
- *            [0, len % block_size).
- *
- *          // NOTE: Remember len = 128 and len = 256 as test cases.
- *          - storage_data[*tail_block].used == len - block_size
- *                                              * (needed - 1).
+ *  - Previously obtained pointers remain valid.
  */
 void block_arena_write_unchecked(
     BlockArena *arena,
@@ -340,5 +320,66 @@ void block_arena_write_unchecked(
     size_t *head_block,
     size_t *tail_block
 );
+
+/* NOTATION:
+ *  - blocks == arena->storage.data.
+ *
+ *  - next_n(start_block, n) == index of a block which is n steps
+ *                              away from start_block.
+ * PRE:
+ *  - arena points to a valid, readable, writable BlockArena object,
+ *    whose invariants hold.
+ *
+ *  - block_count > 0.
+ *
+ *  - blocks[head_block] is a HEAD block.
+ *
+ *  - blocks[tail_block].next == NO_BLOCK.
+ *
+ *  - next_n(head_block, block_count - 1) == tail_block.
+ *
+ *  - The CHAIN which starts with head_block must consist of
+ *    OWNED blocks only.
+ *
+ * POST:
+ *  - arena->free_count == old(arena->free_count) + block_count.
+ *
+ *  - For each n in [0, block_count):
+ *      - blocks[next_n(head_block, n)] is a FREE block.
+ *
+ *  - No memory is allocated or freed.
+ *
+ *  - The blocks, which are not part of the CHAIN which starts
+ *    with head_block, remain unchanged.
+ *
+ *  - storage fields remain unchanged.
+ *
+ *  - Previously obtained pointers remain valid.
+ *
+ * EXAMPLE USAGE:
+ *  - OutputStream stream = ...;
+ *
+ *  - block_arena_discard_unchecked(
+ *      arena,
+ *      stream->head_block,
+ *      stream->tail_block,
+ *      block_arena_len_to_block_count(stream->len)
+ *    );
+ */
+void block_arena_discard_unchecked(
+    BlockArena *arena,
+    size_t head_block,
+    size_t tail_block,
+    size_t block_count
+;
+
+/*
+ * NOTATION:
+ *  - block_size == BLOCK_ARENA_BLOCK_SIZE.
+ *
+ * RESULT:
+ *  - Returns len / block_size + (len % block_size != 0).
+ */
+size_t block_arena_len_to_block_count(size_t len);
 
 #endif
