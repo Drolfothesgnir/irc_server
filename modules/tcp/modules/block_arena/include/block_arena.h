@@ -275,10 +275,12 @@ BlockArenaResult block_arena_ensure_available_bytes(
  *
  *  - blocks == arena->storage.data.
  *
- *  - needed == len / block_size + (len % block_size != 0).
+ *  - needed == block_arena_len_to_block_count(len).
  *
- *  - next_n(start_block, n) == index of a block which is n steps
- *                              away from start_block.
+ *  - next_n(start_block, n) == index of the block reached 
+ *                              from b by following next n times;
+ *                              next_n(b, 0) == b.
+ *
  * PRE:
  *  - arena points to a valid, readable, writable BlockArena object,
  *    whose invariants hold.
@@ -289,7 +291,7 @@ BlockArenaResult block_arena_ensure_available_bytes(
  *
  *  - data points to at least len readable bytes.
  *
- *  - head_block and tail_block point ot writable size_t objects.
+ *  - head_block and tail_block point to writable size_t objects.
  *
  * POST:
  *  - arena->free_count == old(arena->free_count) - needed.
@@ -306,6 +308,8 @@ BlockArenaResult block_arena_ensure_available_bytes(
  *      - blocks[b].used == min(block_size, len - n * block_size).
  *      - blocks[b].data[0, used) == data[n * block_size,
  *                                        n * block_size + used).
+ *
+ *  - Every other block remains unchanged.
  *
  *  - No memory is allocated or freed.
  *
@@ -324,8 +328,14 @@ void block_arena_write_unchecked(
 /* NOTATION:
  *  - blocks == arena->storage.data.
  *
- *  - next_n(start_block, n) == index of a block which is n steps
- *                              away from start_block.
+ *  - next_n(start_block, n) == index of the block reached 
+ *                              from b by following next n times;
+ *                              next_n(b, 0) == b.
+ *
+ * NOTE:
+ *  - Debug builds (NDEBUG not defined) verify the PRE by walking
+ *    the chain, which costs O(block_count).
+ *
  * PRE:
  *  - arena points to a valid, readable, writable BlockArena object,
  *    whose invariants hold.
@@ -357,7 +367,7 @@ void block_arena_write_unchecked(
  *  - Previously obtained pointers remain valid.
  *
  * EXAMPLE USAGE:
- *  - OutputStream stream = ...;
+ *  - OutputStream *stream = ...;
  *
  *  - block_arena_discard_unchecked(
  *      arena,
@@ -380,6 +390,10 @@ void block_arena_discard_unchecked(
  * RESULT:
  *  - Returns len / block_size + (len % block_size != 0).
  */
-size_t block_arena_len_to_block_count(size_t len);
+static inline size_t block_arena_len_to_block_count(size_t len)
+{
+    return len / BLOCK_ARENA_BLOCK_SIZE + 
+           (len % BLOCK_ARENA_BLOCK_SIZE != 0);
+}
 
 #endif
