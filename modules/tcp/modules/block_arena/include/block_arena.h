@@ -277,7 +277,7 @@ BlockArenaResult block_arena_ensure_available_bytes(
  *
  *  - needed == block_arena_len_to_block_count(len).
  *
- *  - next_n(start_block, n) == index of the block reached 
+ *  - next_n(b, n) == index of the block reached 
  *                              from b by following next n times;
  *                              next_n(b, 0) == b.
  *
@@ -328,7 +328,7 @@ void block_arena_write_unchecked(
 /* NOTATION:
  *  - blocks == arena->storage.data.
  *
- *  - next_n(start_block, n) == index of the block reached 
+ *  - next_n(b, n) == index of the block reached 
  *                              from b by following next n times;
  *                              next_n(b, 0) == b.
  *
@@ -381,7 +381,67 @@ void block_arena_discard_unchecked(
     size_t head_block,
     size_t tail_block,
     size_t block_count
-;
+);
+
+/*
+ * NOTE:
+ *  - This function is used to get new starting block index
+ *    and bytes offset after processing delta_bytes bytes
+ *    starting from blocks[old(*start_block)].data[old(*byte_offset)].
+ *
+ * NOTE:
+ *  - Debug builds (NDEBUG not defined) verify the PRE by walking
+ *    the chain, which costs O(block_count).
+ *
+ * NOTATION:
+ *  - blocks == arena->storage.data.
+ *
+ *  - block_size == BLOCK_ARENA_BLOCK_SIZE.
+ *
+ *  - delta_blocks == floor((delta_bytes + old(*byte_offset))
+ *                          / block_size).
+ *
+ *  - next_n(b, n) == index of the block reached 
+ *                              from b by following next n times;
+ *                              next_n(b, 0) == b.
+ *
+ *  // This will be checked via loop in the debug mode.
+ *  - bytes_remaining == (Sum of blocks[next_n(old(*start_block), n)].used
+ *                       for each n in [0, delta_blocks])
+ *                       - old(*byte_offset).
+ *
+ * PRE:
+ *  - arena points to a valid, readable BlockArena object,
+ *    whose invariants hold.
+ *
+ *  - delta_bytes <= SIZE_MAX - old(*byte_offset).
+ *
+ *  - blocks[*start_block] must be an OWNED block.
+ *
+ *  - *byte_offset < blocks[*start_block].used.
+ *
+ *  - 0 < delta_bytes <= bytes_remaining.
+ *
+ * POST:
+ *  - *start_block == next_n(old(*start_block), delta_blocks).
+ *
+ *  - *byte_offset == delta_bytes + old(*byte_offset)
+ *                    - block_size * delta_blocks.
+ *
+ *  - No memory is allocated or freed.
+ *
+ *  - storage fields remain unchanged.
+ *
+ *  - Previously obtained pointers remain valid.
+ *
+ *  - All blocks remain unchanged.
+ */
+void block_arena_calculate_offset_unchecked(
+    const BlockArena *arena,
+    size_t *start_block,
+    size_t *byte_offset,
+    size_t delta_bytes
+);
 
 /*
  * NOTATION:
