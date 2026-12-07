@@ -129,6 +129,27 @@ typedef struct {
     unsigned char data[BLOCK_ARENA_BLOCK_SIZE];
 } ArenaBlock;
 
+/*
+ * INVARIANT:
+ *  - 0 < len <= BLOCK_ARENA_BLOCK_SIZE.
+ *
+ *  - data points to at len readable bytes inside
+ *    the arena's storage.
+ *
+ *  - next_block is either:
+ *      - NO_BLOCK, if the data is from the TAIL block.
+ *
+ *      - index of the next block in the same chain.
+ *
+ *  - data is valid only unitil the arena grows, the chain
+ *    is discarded, or the arena is destroyed.
+ */
+typedef struct {
+    const unsigned char *data;
+    size_t len;
+    size_t next_block;
+} OutputBlock;
+
 DECLARE_TYPED_STORAGE(BlockStorage, ArenaBlock)
 
 /*
@@ -202,6 +223,26 @@ BlockArenaResult block_arena_init(
     BlockArena *arena,
     size_t initial_block_capacity,
     size_t max_blocks
+);
+
+/*
+ * The operation is idempotent.
+ *
+ * PRE:
+ *  - arena is valid, readable, writable BlockArena object, whose
+ *    invariants hold.
+ *
+ * POST:
+ *  - arena is in ZERO STATE.
+ *
+ *  - If old(arena->storage.data) != NULL:
+ *      - The allocation is freed.
+ *
+ *      - all previously obtained pointers into that allocation
+ *        become invalid.
+ */
+void block_arena_destroy(
+    BlockArena *queue
 );
 
 /*
@@ -399,7 +440,6 @@ void block_arena_discard_unchecked(
  *  - block_size == BLOCK_ARENA_BLOCK_SIZE.
  *
  *  - delta_blocks == (delta_bytes + old(*byte_offset)) / block_size.
- *                          
  *
  *  - next_n(b, n) == index of the block reached 
  *                              from b by following next n times;
@@ -415,7 +455,7 @@ void block_arena_discard_unchecked(
  *  - arena points to a valid, readable BlockArena object,
  *    whose invariants hold.
  *
- *  - start_block and byte_offset points to readable, wirtable
+ *  - start_block and byte_offset points to readable, writable
  *    size_t objects.
  *
  *  - blocks[*start_block] must be an OWNED block.
@@ -432,12 +472,46 @@ void block_arena_discard_unchecked(
  *  - *byte_offset == (old(*byte_offset) + delta_bytes) % block_size.
  *
  *  - arena remains unmodified.
+ *
+ *  - blocks[*start_block] is OWNED and
+ *    *byte_offset < blocks[*start_block].used.
  */
 void block_arena_advance_position_unchecked(
     const BlockArena *arena,
     size_t *start_block,
     size_t *byte_offset,
     size_t delta_bytes
+);
+
+/*
+ * NOTATION:
+ *  - blocks == arena->storage.data.
+ *
+ * PRE:
+ *  - arena points to a valid, readable BlockArena object,
+ *    whose invariants hold.
+ *
+ *  - blocks[block_idx] is an OWNED block.
+ *
+ *  - byte_offset < blocks[block_idx].used.
+ *
+ * POST:
+ *  - arena remains unmodified.
+ *
+ * RESULT:
+ *  - Returns an OutputBlock with:
+ *      - data       == blocks[block_idx].data + byte_offset.
+ *      - len        == blocks[block_idx].used - byte_offset.
+ *      - next_block == blocks[block_idx].next.
+ *
+ *  - The OutputBlock invariants hold; in particular, data is valid
+ *    only until the arena grows, the chain is discarded, or the
+ *    arena is destroyed.
+ */
+OutputBlock block_arena_get_output_block_unchecked(
+    const BlockArena *arena,
+    size_t block_idx,
+    size_t byte_offset
 );
 
 /*
