@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "block_arena.h"
 
@@ -114,6 +115,59 @@ BlockArenaResult block_arena_ensure_available_bytes(
     arena->free_count += arena->storage.capacity - old_cap;
     
     return BLOCK_ARENA_OK;
+}
+
+void block_arena_write_unchecked(
+    BlockArena *arena,
+    const unsigned char *data,
+    size_t len,
+    size_t *head_block,
+    size_t *tail_block
+)
+{
+    assert(arena != NULL);
+    assert(arena->free_count <= arena->storage.capacity);
+    assert(arena->storage.capacity <= arena->storage.max_capacity);
+
+    assert(data != NULL);
+    assert(len > 0);
+
+    assert(head_block != NULL);
+    assert(tail_block != NULL);
+
+    size_t needed = block_arena_len_to_block_count(len);
+    assert(arena->free_count >= needed);
+    assert(arena->free_head < arena->storage.capacity);
+
+    size_t cur_block = arena->free_head;
+
+    for (size_t i = 0; i < needed - 1; i++) {
+        memcpy(
+            &arena->storage.data[cur_block].data,
+            data + (i * BLOCK_ARENA_BLOCK_SIZE),
+            BLOCK_ARENA_BLOCK_SIZE
+        );
+
+        arena->storage.data[cur_block].used = BLOCK_ARENA_BLOCK_SIZE;
+        cur_block = arena->storage.data[cur_block].next;
+    }
+
+    size_t remaining = len - (needed - 1) * BLOCK_ARENA_BLOCK_SIZE;
+    size_t to_copy = remaining < BLOCK_ARENA_BLOCK_SIZE
+                     ? remaining
+                     : BLOCK_ARENA_BLOCK_SIZE;
+
+    memcpy(
+        &arena->storage.data[cur_block].data,
+        data + (needed - 1) * BLOCK_ARENA_BLOCK_SIZE,
+        to_copy
+    );
+
+    *head_block = arena->free_head;
+    *tail_block = cur_block;
+
+    arena->free_count -= needed;
+    arena->free_head = arena->storage.data[cur_block].next;
 }
 
 static void link_new_blocks(
