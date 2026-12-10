@@ -13,9 +13,15 @@
  *    its type.
  *
  * ZERO STATE:
- *  - data == NULL.
+ *  - words == NULL.
  *
- *  - n_blocks == 0.
+ *  - n_words == 0.
+ *
+ * INITIALIZED STATE:
+ *  - words points to the beginning of a live, free compatible
+ *    allocation of at
+ *
+ *  - n_words > 0.
  *
  * OPERATIONS:
  *  - All operations preserve the invariants of valid set objects.
@@ -34,9 +40,9 @@
  *
  * CLIENT RESPONSIBILITIES:
  *  - To ensure correct usage of the set, the client must:
- *      - not modify n_blocks directly.
+ *      - not modify n_words directly.
  *
- *      - not free, realloc or reassign data directly.
+ *      - not free, realloc or reassign words directly.
  *
  *  - Exception: ownership transfer, as described in OWNERSHIP,
  *    requires resetting the source fields directly.
@@ -64,9 +70,9 @@
  *      has = bitset_has(&set, 31); // has == false
  *      assert(!has);
  *
- *      // the next bitset_try() will cause an error
- *      // because this set can hold only values in range [0, 1023].
- *      has = bitset_try(&set, 1024); 
+ *      // this call violates the function's PRE;
+ *      // debug build will be aborted with assertion failure.
+ *      has = bitset_try(&set, 1024);
  *
  *      ...
  *
@@ -78,19 +84,22 @@
 
 /*
  * INVARIANT:
- *  - (data == NULL) == (n_blocks == 0).
+ *  - The set object can be either in the ZERO state OR
+ *    the INITIALIZED state.
  *
- *  - n_blocks <= SIZE_MAX / sizeof(uint64_t);
+ *  - (words == NULL) == (n_words == 0).
  *
- *  - if n_blocks > 0:
- *      - data points to the beginning of a live, free compatible
- *        allocation of at least `n_blocks` uint64_t items.
+ *  - n_words <= SIZE_MAX / sizeof(uint64_t);
  *
- *      - Items in data[0, n_blocks) are initialized and writable.
+ *  - if the set is in the INITIALIZED state:
+ *      - words points to the beginning of a live, free compatible
+ *        allocation of at least `n_words` uint64_t items.
+ *
+ *      - Items in words[0, n_words) are initialized and writable.
  */
 typedef struct {
-    uint64_t *data;
-    size_t n_blocks;
+    uint64_t *words;
+    size_t n_words;
 } Bitset;
 
 /*
@@ -98,38 +107,43 @@ typedef struct {
  *  - set must point to a readable, writable Bitset object,
  *    in ZERO state.
  *
- *  - n_blocks <= SIZE_MAX / sizeof(uint64_t).
+ *  - 0 < n_words <= SIZE_MAX / sizeof(uint64_t).
  *
  * POST:
- *  - set->n_blocks == n_blocks.
+ *  - set is in the INITIALIZED state.
  *
- *  - If n_blocks == 0:
- *      - set->data == NULL.
+ *  - set->n_words == n_words.
  *
- *  - If n_blocks > 0:
- *      - set->data != NULL and is correct according to
- *        the invariant.
+ *  - set->words != NULL and is correct according to
+ *    the invariant.
  *
- *      - for each i in [0, n_blocks):
- *          - set->data[i] == 0.
+ *  - for each i in [0, n_words):
+ *      - set->words[i] == 0.
+ *
+ *  - If memory cannot be allocated, the program prints a message
+ *    and exits with EXIT_FAILURE.
  */
-void bitset_init(Bitset *set, size_t n_blocks);
+void bitset_init(Bitset *set, size_t n_words);
 
-/*                                                                     
+/*
  * The operation is idempotent.
  *
  * PRE:
- *  - set is readable, writable Bitset object, whose invariants
- *    hold.
+ *  - set is either:
+ *      - == NULL.
+ *
+ *      - readable, writable Bitset object in either the INITIALIZED OR
+ *        ZERO states whose invariants hold.
  *
  * POST:
- *  - set->n_blocks == 0.
+ *  - If set == NULL OR set is in the ZERO state,
+ *    this is a no-op.
  *
- *  - set->data == NULL.
+ *  - Otherwise:
+ *      - set is in the ZERO state.
  *
- *  - If old(set->data) != NULL:
- *      - all previously obtained pointers into that allocation
- *        are invalidated.
+ *      - Allocated memory is freed and all previously obtained
+ *        pointers into that allocation are invalidated.
  */
 void bitset_destroy(Bitset *set);
 
@@ -138,23 +152,24 @@ void bitset_destroy(Bitset *set);
  *  - This operation is idempotent.
  *
  * NOTATION:
- *  - block_idx == value / 64.
+ *  - word_idx == value / 64.
  *
  *  - pos_idx == value % 64.
  *
  * PRE:
- *  - set must point to a readable, writable Bitset object,
- *    whose invariants hold.
+ *  - set must point to a readable, writable Bitset object in the
+ *    INITIALIZED state, whose invariants hold.
  *
- *  - value / 64 < set->n_blocks.
+ *  - value / 64 < set->n_words.
  *
  * POST:
- *  // - set->data[block_idx] |= (1 << pos_idx).
- *  - The bit at position pos_idx of set->data[block_idx] is 1.
+ *  - set is in the INITIALIZED state.
  *
- *  - The rest bits of the block remain unchanged.
+ *  - The bit at position pos_idx of set->words[word_idx] is 1.
  *
- *  - All other blocks remain unmodified.
+ *  - The rest bits of the word remain unchanged.
+ *
+ *  - All other words remain unmodified.
  *
  *  - No memory is allocated or freed.
  */
@@ -165,22 +180,24 @@ void bitset_add(Bitset *set, uint64_t value);
  *  - This operation is idempotent.
  *
  * NOTATION:
- *  - block_idx == value / 64.
+ *  - word_idx == value / 64.
  *
  *  - pos_idx == value % 64.
  *
  * PRE:
- *  - set must point to a readable, writable Bitset object,
- *    whose invariants hold.
+ *  - set must point to a readable, writable Bitset object in the
+ *    INITIALIZED state, whose invariants hold.
  *
- *  - value / 64 < set->n_blocks.
+ *  - value / 64 < set->n_words.
  *
  * POST:
- *  - The bit at position pos_idx of set->data[block_idx] is 0.
+ *  - set is in the INITIALIZED state.
  *
- *  - The rest bits of the block remain unchanged.
+ *  - The bit at position pos_idx of set->words[word_idx] is 0.
  *
- *  - All other blocks remain unmodified.
+ *  - The rest bits of the word remain unchanged.
+ *
+ *  - All other words remain unmodified.
  *
  *  - No memory is allocated or freed.
  */
@@ -188,15 +205,15 @@ void bitset_delete(Bitset *set, uint64_t value);
 
 /*
  * NOTATION:
- *  - block_idx == value / 64.
+ *  - word_idx == value / 64.
  *
  *  - pos_idx == value % 64.
  *
  * PRE:
- *  - set must point to a readable Bitset object,
- *    whose invariants hold.
+ *  - set must point to a readable Bitset object in the
+ *    INITIALIZED state, whose invariants hold.
  *
- *  - value / 64 < set->n_blocks.
+ *  - value / 64 < set->n_words.
  *
  * POST:
  *  - set remains unmodified.
@@ -204,7 +221,7 @@ void bitset_delete(Bitset *set, uint64_t value);
  *  - No memory is allocated or freed.
  *
  * RESULT:
- *  - If the bit at position pos_idx of set->data[block_idx] is 1:
+ *  - If the bit at position pos_idx of set->words[word_idx] is 1:
  *      - Returns true.
  *
  *  - Otherwise:
@@ -214,33 +231,28 @@ bool bitset_has(const Bitset *set, uint64_t value);
 
 /*
  * NOTATION:
- *  - block_idx == value / 64.
+ *  - word_idx == value / 64.
  *
  *  - pos_idx == value % 64.
  *
  * PRE:
- *  - set must point to a readable, writable Bitset object,
- *    whose invariants hold.
+ *  - set must point to a readable, writable Bitset object in the
+ *    INITIALIZED state, whose invariants hold.
  *
- *  - value / 64 < set->n_blocks.
+ *  - value / 64 < set->n_words.
  *
  * POST:
- *  - If (old(set->data[block_idx]) >> pos_idx) & 1 == 0:
- *      - set->data[block_idx] |= (1 << pos_idx).
+ *  - set is in the INITIALIZED state.
  *
- *      - All other blocks remain unmodified.
+ *  - Bit pos_idx of set->words[word_idx] is 1.
  *
- *  - Otherwise:
- *      - set remains unmodified.
+ *  - All other words remain unmodified.
  *
- *      - No memory is allocated or freed.
+ *  - No memory is allocated or freed.
  *
  * RESULT:
- *  - If (old(set->data[block_idx]) >> pos_idx) & 1 == 0:
- *      - Returns false.
- *
- *  - Otherwise:
- *      - Returns true.
+ *  - Returns the old value of bit pos_idx of set->words[word_idx]:
+ *    true if it was 1, false if it was 0.
  */
 bool bitset_try(Bitset *set, uint64_t value);
 
@@ -249,18 +261,21 @@ bool bitset_try(Bitset *set, uint64_t value);
  *  - This operation is idempotent.
  *
  * PRE:
- *  - set must point to a readable, writable Bitset object,
- *    whose invariants hold.
+ *  - set is either:
+ *      - == NULL.
+ *
+ *      - readable, writable Bitset object in either the INITIALIZED OR
+ *        ZERO states whose invariants hold.
  *
  * POST:
  *  - No memory is allocated or freed.
  *
- *  - If n_blocks > 0:
- *      - For each i in [0, n_blocks):
- *          - set->data[i] == 0.
+ *  - If set == NULL OR set is in the ZERO state:
+ *      - set remains unmodified.
  *
  *  - Otherwise:
- *      - set remains unmodified.
+ *      - For each i in [0, n_words):
+ *          - set->words[i] == 0.
  */
 void bitset_clear(Bitset *set);
 
