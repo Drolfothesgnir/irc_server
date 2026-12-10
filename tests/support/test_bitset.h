@@ -12,21 +12,14 @@
  *  - Every valid set object satisfies the invariants defined by
  *    its type.
  *
- * ZERO STATE:
- *  - words == NULL.
- *
- *  - n_words == 0.
- *
- * INITIALIZED STATE:
- *  - words points to the beginning of a live, free compatible
- *    allocation of at
- *
- *  - n_words > 0.
- *
  * OPERATIONS:
  *  - All operations preserve the invariants of valid set objects.
  *
  *  - bitset_destroy() resets the set to its zero state.
+ *
+ *  - PRE violations are checked in every build (NDEBUG has no effect).
+ *    If a precondition is violated, the module prints file, line and
+ *    the condition to stderr and calls abort().
  *
  * OWNERSHIP:
  *  - Each set exclusively owns its allocated memory.
@@ -55,11 +48,11 @@
  *
  *      bitset_add(&set, 31);
  *
- *      bool has = bitset_try(&set, 63); // has == false
+ *      bool has = bitset_test_and_set(&set, 63); // has == false
  *      assert(!has);
  *
- *      // the last bitset_try() added 63 to the set.
- *      has = bitset_try(&set, 63); // has == true
+ *      // the last bitset_test_and_set() added 63 to the set.
+ *      has = bitset_test_and_set(&set, 63); // has == true
  *      assert(has);
  *
  *      has = bitset_has(&set, 31); // has == true
@@ -71,8 +64,9 @@
  *      assert(!has);
  *
  *      // this call violates the function's PRE;
- *      // debug build will be aborted with assertion failure.
- *      has = bitset_try(&set, 1024);
+ *      // the violation description will be printed to
+ *      // stderr and abort() will be called.
+ *      has = bitset_test_and_set(&set, 1024);
  *
  *      ...
  *
@@ -87,15 +81,17 @@
  *  - The set object can be either in the ZERO state OR
  *    the INITIALIZED state.
  *
- *  - (words == NULL) == (n_words == 0).
+ * ZERO STATE:
+ *  - words == NULL.
  *
- *  - n_words <= SIZE_MAX / sizeof(uint64_t);
+ *  - n_words == 0.
  *
- *  - if the set is in the INITIALIZED state:
- *      - words points to the beginning of a live, free compatible
- *        allocation of at least `n_words` uint64_t items.
+ * INITIALIZED STATE:
+ *  - words points to the beginning of an allocation of at
+ *    least 'n_words' readable, writable uint64_t objects.
+ *    The allocation can be freed via free().
  *
- *      - Items in words[0, n_words) are initialized and writable.
+ *  - 0 < n_words <= SIZE_MAX / sizeof(uint64_t).
  */
 typedef struct {
     uint64_t *words;
@@ -154,7 +150,7 @@ void bitset_destroy(Bitset *set);
  * NOTATION:
  *  - word_idx == value / 64.
  *
- *  - pos_idx == value % 64.
+ *  - bit_idx == value % 64.
  *
  * PRE:
  *  - set must point to a readable, writable Bitset object in the
@@ -165,7 +161,7 @@ void bitset_destroy(Bitset *set);
  * POST:
  *  - set is in the INITIALIZED state.
  *
- *  - The bit at position pos_idx of set->words[word_idx] is 1.
+ *  - The bit at position bit_idx of set->words[word_idx] is 1.
  *
  *  - The rest bits of the word remain unchanged.
  *
@@ -182,7 +178,7 @@ void bitset_add(Bitset *set, uint64_t value);
  * NOTATION:
  *  - word_idx == value / 64.
  *
- *  - pos_idx == value % 64.
+ *  - bit_idx == value % 64.
  *
  * PRE:
  *  - set must point to a readable, writable Bitset object in the
@@ -193,7 +189,7 @@ void bitset_add(Bitset *set, uint64_t value);
  * POST:
  *  - set is in the INITIALIZED state.
  *
- *  - The bit at position pos_idx of set->words[word_idx] is 0.
+ *  - The bit at position bit_idx of set->words[word_idx] is 0.
  *
  *  - The rest bits of the word remain unchanged.
  *
@@ -207,7 +203,7 @@ void bitset_delete(Bitset *set, uint64_t value);
  * NOTATION:
  *  - word_idx == value / 64.
  *
- *  - pos_idx == value % 64.
+ *  - bit_idx == value % 64.
  *
  * PRE:
  *  - set must point to a readable Bitset object in the
@@ -221,7 +217,7 @@ void bitset_delete(Bitset *set, uint64_t value);
  *  - No memory is allocated or freed.
  *
  * RESULT:
- *  - If the bit at position pos_idx of set->words[word_idx] is 1:
+ *  - If the bit at position bit_idx of set->words[word_idx] is 1:
  *      - Returns true.
  *
  *  - Otherwise:
@@ -233,7 +229,7 @@ bool bitset_has(const Bitset *set, uint64_t value);
  * NOTATION:
  *  - word_idx == value / 64.
  *
- *  - pos_idx == value % 64.
+ *  - bit_idx == value % 64.
  *
  * PRE:
  *  - set must point to a readable, writable Bitset object in the
@@ -244,17 +240,19 @@ bool bitset_has(const Bitset *set, uint64_t value);
  * POST:
  *  - set is in the INITIALIZED state.
  *
- *  - Bit pos_idx of set->words[word_idx] is 1.
+ *  - Bit bit_idx of set->words[word_idx] is 1.
+ *
+ *  - The rest bits of the word remain unchanged.
  *
  *  - All other words remain unmodified.
  *
  *  - No memory is allocated or freed.
  *
  * RESULT:
- *  - Returns the old value of bit pos_idx of set->words[word_idx]:
+ *  - Returns the old value of bit bit_idx of set->words[word_idx]:
  *    true if it was 1, false if it was 0.
  */
-bool bitset_try(Bitset *set, uint64_t value);
+bool bitset_test_and_set(Bitset *set, uint64_t value);
 
 /*
  * NOTE:
