@@ -18,12 +18,12 @@ TEST_SRCS :=
 TEST_SUPPORT_SRCS :=
 
 MODULE_SRCS += modules/tcp/modules/io_queue/src/io_queue.c
-MODULE_SRCS += modules/tcp/modules/block_arena/src/block_arena.c
+# MODULE_SRCS += modules/tcp/modules/block_arena/src/block_arena.c
 
 INC_DIRS += -Imodules/typed_storage/include
 INC_DIRS += -Imodules/typed_list/include
 INC_DIRS += -Imodules/tcp/modules/io_queue/include
-INC_DIRS += -Imodules/tcp/modules/block_arena/include
+# INC_DIRS += -Imodules/tcp/modules/block_arena/include
 INC_DIRS += -Itests/support
 
 TEST_SRCS += modules/typed_storage/tests/test_typed_storage.c

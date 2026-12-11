@@ -334,7 +334,7 @@ static void test_destroy_valid(void)
     alloc_stats_reset();
 
     destroy_and_check(&queue);
-    check_alloc(0, 0, 1);
+    check_alloc(0, 0, 0, 1);
 
     report_pass(__func__);
 }
@@ -361,7 +361,7 @@ static void test_destroy_idempotent(void)
     alloc_stats_reset();
 
     destroy_and_check(&queue);
-    check_alloc(0, 0, 1);
+    check_alloc(0, 0, 0, 1);
 
     alloc_stats_reset();
 

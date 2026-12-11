@@ -245,7 +245,7 @@ static void test_init_after_destroy(void)
     /* destroy() releases the block exactly once and resets len. */
     alloc_stats_reset();
     IntList_destroy(&list);
-    check_alloc(0, 0, 1);
+    check_alloc(0, 0, 0, 1);
     check_list_invariants(&list);
     check_list_zero_state(&list);
 
@@ -302,7 +302,7 @@ static void test_destroy_non_empty(void)
     IntList_destroy(&list);
     check_list_invariants(&list);
     check_list_zero_state(&list);
-    check_alloc(0, 0, 1);
+    check_alloc(0, 0, 0, 1);
 
     report_pass(__func__);
 }
@@ -332,7 +332,7 @@ static void test_destroy_idempotent(void)
     IntList_destroy(&list);
     check_list_invariants(&list);
     check_list_zero_state(&list);
-    check_alloc(0, 0, 1);
+    check_alloc(0, 0, 0, 1);
 
     alloc_stats_reset();
 
@@ -375,7 +375,7 @@ static void test_destroy_after_growth(void)
     
     alloc_stats_reset();
     IntList_destroy(&list);
-    check_alloc(0, 0, 1);
+    check_alloc(0, 0, 0, 1);
     check_list_invariants(&list);
     check_list_zero_state(&list);
 

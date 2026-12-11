@@ -571,7 +571,7 @@ static void test_destroy_releases_allocation_once(void)
     IntStorage_destroy(&storage);
     check_storage_invariants(&storage);
     check_storage_zero_state(&storage);
-    check_alloc(0, 0, 1);
+    check_alloc(0, 0, 0, 1);
 
     alloc_stats_reset();
     IntStorage_destroy(&storage);

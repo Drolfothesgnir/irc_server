@@ -6,7 +6,7 @@
 
 // Linker provides these due to --wrap
 void *__real_malloc(size_t size);
-void *__wrap_calloc(size_t num, size_t size);
+void *__real_calloc(size_t num, size_t size);
 void *__real_realloc(void* ptr, size_t size);
 void __real_free(void *ptr);
 
@@ -44,7 +44,7 @@ void check_alloc_at(
         stderr,
         "CHECK FAILED: %s:%d: allocator calls "
         "(malloc, calloc, realloc, free): expected (%zu, %zu, %zu, %zu), "
-        "got: (%zu, %zu, %zu)\n",
+        "got: (%zu, %zu, %zu, %zu)\n",
         file, line,
         malloc_calls, calloc_calls, realloc_calls, free_calls,
         alloc_stats.malloc_calls,
