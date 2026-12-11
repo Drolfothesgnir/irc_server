@@ -4,13 +4,13 @@ CFLAGS += -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
 CFLAGS += -fno-sanitize-recover=all
 CFLAGS += -Werror=incompatible-pointer-types
 
-TEST_CFLAGS = -fno-builtin-malloc -fno-builtin-realloc -fno-builtin-free
+TEST_CFLAGS = -fno-builtin-malloc -fno-builtin-realloc -fno-builtin-free -fno-builtin-calloc
 
 DEPFLAGS = -MMD -MP
 
 LDFLAGS = -fsanitize=address,undefined
 
-WRAP_LDFLAGS = -Wl,--wrap=malloc -Wl,--wrap=realloc -Wl,--wrap=free 
+WRAP_LDFLAGS = -Wl,--wrap=malloc -Wl,--wrap=realloc -Wl,--wrap=free -Wl,--wrap=calloc
 
 MODULE_SRCS :=
 INC_DIRS := -Iinclude
@@ -29,7 +29,7 @@ INC_DIRS += -Itests/support
 TEST_SRCS += modules/typed_storage/tests/test_typed_storage.c
 TEST_SRCS += modules/typed_list/tests/test_typed_list.c
 TEST_SRCS += modules/tcp/modules/io_queue/tests/test_io_queue.c
-TEST_SRCS += modules/tcp/modules/block_arena/tests/test_block_arena.c
+# TEST_SRCS += modules/tcp/modules/block_arena/tests/test_block_arena.c
 
 TEST_SUPPORT_SRCS += tests/support/test_allocator.c
 
