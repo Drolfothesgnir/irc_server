@@ -26,12 +26,14 @@ INC_DIRS += -Imodules/tcp/modules/io_queue/include
 # INC_DIRS += -Imodules/tcp/modules/block_arena/include
 INC_DIRS += -Itests/support
 
+TEST_SRCS += tests/support/test_test_bitset.c
 TEST_SRCS += modules/typed_storage/tests/test_typed_storage.c
 TEST_SRCS += modules/typed_list/tests/test_typed_list.c
 TEST_SRCS += modules/tcp/modules/io_queue/tests/test_io_queue.c
 # TEST_SRCS += modules/tcp/modules/block_arena/tests/test_block_arena.c
 
 TEST_SUPPORT_SRCS += tests/support/test_allocator.c
+TEST_SUPPORT_SRCS += tests/support/test_bitset.c
 
 TEST_BINS := $(TEST_SRCS:.c=.out)
 
