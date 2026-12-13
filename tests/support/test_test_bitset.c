@@ -17,6 +17,7 @@
 
 #define N_WORDS_DEFAULT 16
 #define N_WORDS_MAX 1024
+#define SKIP_NONE SIZE_MAX
 
 typedef struct {
     uint64_t words[N_WORDS_MAX];
@@ -44,11 +45,25 @@ typedef struct {
     uint64_t word;
 } TestCase;
 
+static const TestCase testcases[] = {
+    { .value =    0, .word_idx =  0, .word = UINT64_C(0x0000000000000001) },
+    { .value =   31, .word_idx =  0, .word = UINT64_C(0x0000000080000000) },
+    { .value =   32, .word_idx =  0, .word = UINT64_C(0x0000000100000000) },
+    { .value =   63, .word_idx =  0, .word = UINT64_C(0x8000000000000000) },
+    { .value =   64, .word_idx =  1, .word = UINT64_C(0x0000000000000001) },
+    { .value =   65, .word_idx =  1, .word = UINT64_C(0x0000000000000002) },
+    { .value = 1023, .word_idx = 15, .word = UINT64_C(0x8000000000000000) },
+};
+
+static const size_t n_cases = sizeof(testcases) / sizeof(testcases[0]);
+
 static void destroy_and_check(Bitset *set);
 static void check_zero_state(const Bitset *set);
 static void check_initialized_state(const Bitset *set);
+static void add_all_cases_and_check(Bitset *set);
 static void report_pass(const char *name);
 static uint64_t xorshift64(uint64_t *state);
+static void fill_background(Bitset *set, uint64_t *seed);
 
 /* INIT */
 static void test_init_valid(void);
@@ -56,8 +71,8 @@ static void test_init_alloc_failed(void);
 /* INIT END */
 
 /* ADD */
-static void test_add_valid(void);
-// static void test_add_idempotent(void);
+static void test_add_sets_bits(void);
+static void test_add_idempotent(void);
 /* ADD END */
 
 int main(void)
@@ -65,8 +80,8 @@ int main(void)
     test_init_valid();
     test_init_alloc_failed();
 
-    test_add_valid();
-    // test_add_idempotent();
+    test_add_sets_bits();
+    test_add_idempotent();
 
     printf("[test_bitset]: all tests passed.\n");
     return 0;
@@ -153,132 +168,59 @@ static void test_init_alloc_failed(void)
 
 /* ADD */
 
-static void test_add_valid(void)
+static void test_add_sets_bits(void)
 {
-    const TestCase testcases[] = {
-        { .value =   31, .word_idx =  0, .word = UINT64_C(0x0000000080000000) },
-        { .value =   32, .word_idx =  0, .word = UINT64_C(0x0000000100000000) },
-        { .value =   63, .word_idx =  0, .word = UINT64_C(0x8000000000000000) },
-        { .value =   64, .word_idx =  1, .word = UINT64_C(0x0000000000000001) },
-        { .value =   65, .word_idx =  1, .word = UINT64_C(0x0000000000000002) },
-        { .value = 1023, .word_idx = 15, .word = UINT64_C(0x8000000000000000) },
-    };
-
-    size_t n_cases = sizeof(testcases) / sizeof(testcases[0]);
-
     Bitset set = {0};
-    SetSnapshot snapshot = {0};
 
     bitset_init(&set, N_WORDS_DEFAULT);
     check_initialized_state(&set);
 
-    // Do i need it?
-    /* SINGLE VALUE ADDITION */
-
-    for (size_t i = 0; i < n_cases; i++) {
-        TestCase tc = testcases[i];
-
-        bitset_clear(&set);
-
-        set_snapshot_save(&snapshot, &set);
-        uint64_t old_word = set.words[tc.word_idx];
-
-        alloc_stats_reset();
-        bitset_add(&set, tc.value);
-        check_initialized_state(&set);
-        CHECK(set.words[tc.word_idx] == (old_word | tc.word));
-        set_snapshot_check_unchanged(&snapshot, &set, tc.word_idx);
-        check_no_alloc();
-    }
-
     /* MULTIPLE VALUE ADDITION */
 
     bitset_clear(&set);
-    for (size_t i = 0; i < n_cases; i++) {
-        TestCase tc = testcases[i];
-
-        set_snapshot_save(&snapshot, &set);
-        uint64_t old_word = set.words[tc.word_idx];
-
-        alloc_stats_reset();
-        bitset_add(&set, tc.value);
-        check_initialized_state(&set);
-        CHECK(set.words[tc.word_idx] == (old_word | tc.word));
-        set_snapshot_check_unchanged(&snapshot, &set, tc.word_idx);
-        check_no_alloc();
-    }
+    add_all_cases_and_check(&set);
 
     /* MULTIPLE VALUE ADDITION (NON-EMPTY SET) */
 
     uint64_t seed = 31;
 
-    for (size_t i = 0; i < N_WORDS_DEFAULT; i++)
-        set.words[i] = xorshift64(&seed);
+    fill_background(&set, &seed);
 
-    for (size_t i = 0; i < n_cases; i++) {
-        TestCase tc = testcases[i];
+    add_all_cases_and_check(&set);
 
-        set_snapshot_save(&snapshot, &set);
-        uint64_t old_word = set.words[tc.word_idx];
-
-        alloc_stats_reset();
-        bitset_add(&set, tc.value);
-        check_initialized_state(&set);
-        CHECK(set.words[tc.word_idx] == (old_word | tc.word));
-        set_snapshot_check_unchanged(&snapshot, &set, tc.word_idx);
-        check_no_alloc();
-    }
-    
     destroy_and_check(&set);
 
     report_pass(__func__);
 }
 
-// static void test_add_idempotent(void)
-// {
-//     Bitset set = {0};
-// 
-//     bitset_init(&set, N_WORDS_DEFAULT);
-//     check_initialized_state(&set);
-// 
-//     SetSnapshot snapshot = {0};
-// 
-//     set_snapshot_save(&snapshot, &set);
-// 
-//     uint64_t value = 31;
-//     size_t word_idx = value >> 6;
-//     size_t bit_idx = value & 63;
-// 
-//     uint64_t old_word = set.words[word_idx];
-//     CHECK(old_word == 0);
-// 
-//     alloc_stats_reset();
-//     bitset_add(&set, value);
-// 
-//     check_initialized_state(&set);
-//     CHECK(((set.words[word_idx] >> bit_idx) & 1) == 1);
-//     equal_except_nth(old_word, set.words[word_idx], bit_idx);
-//     set_snapshot_check_unchanged(&snapshot, &set, word_idx);
-//     check_no_alloc();
-// 
-//     set_snapshot_save(&snapshot, &set);
-//     old_word = set.words[word_idx];
-// 
-//     alloc_stats_reset();
-//     bitset_add(&set, value);
-// 
-//     check_initialized_state(&set);
-//     CHECK(((set.words[word_idx] >> bit_idx) & 1) == 1);
-// 
-//     for (size_t i = 0; i < set.n_words; i++)
-//         CHECK(snapshot.words[i] == set.words[i]);
-// 
-//     check_no_alloc();
-// 
-//     destroy_and_check(&set);
-// 
-//     report_pass(__func__);
-// }
+static void test_add_idempotent(void)
+{
+    Bitset set = {0};
+    SetSnapshot snapshot = {0};
+
+    uint64_t seed = 31;
+
+    bitset_init(&set, N_WORDS_DEFAULT);
+
+    for (size_t i = 0; i < n_cases; i++) {
+        TestCase tc = testcases[i];
+    
+        fill_background(&set, &seed);            /* non-zero words */
+        bitset_add(&set, tc.value);              /* first call: puts the bit in */
+    
+        set_snapshot_save(&snapshot, &set);      /* state AFTER the first call */
+    
+        alloc_stats_reset();
+        bitset_add(&set, tc.value);              /* second call: must be a no-op */
+    
+        check_no_alloc();
+        set_snapshot_check_unchanged(&snapshot, &set, SKIP_NONE);
+    }
+
+    destroy_and_check(&set);
+
+    report_pass(__func__);
+}
 
 /* ADD END */
 
@@ -331,11 +273,29 @@ static void check_initialized_state(const Bitset *set)
     CHECK(set->n_words > 0);
 }
 
+static void add_all_cases_and_check(Bitset *set)
+{
+    SetSnapshot snapshot = {0};
+
+    for (size_t i = 0; i < n_cases; i++) {
+        TestCase tc = testcases[i];
+
+        set_snapshot_save(&snapshot, set);
+        uint64_t old_word = set->words[tc.word_idx];
+
+        alloc_stats_reset();
+        bitset_add(set, tc.value);
+        check_initialized_state(set);
+        CHECK(set->words[tc.word_idx] == (old_word | tc.word));
+        set_snapshot_check_unchanged(&snapshot, set, tc.word_idx);
+        check_no_alloc();
+    }
+}
+
 static void report_pass(const char *name)
 {
     printf("[test_bitset]: %s passed.\n", name);
 }
-#include <stdint.h>
 
 // State must be initialized to any non-zero 64-bit value
 static uint64_t xorshift64(uint64_t *state) {
@@ -346,3 +306,8 @@ static uint64_t xorshift64(uint64_t *state) {
     return *state = x;
 }
 
+static void fill_background(Bitset *set, uint64_t *seed)
+{
+    for (size_t i = 0; i < set->n_words; i++)
+        set->words[i] = xorshift64(seed);
+}

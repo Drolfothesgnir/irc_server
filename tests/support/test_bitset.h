@@ -169,9 +169,10 @@ void bitset_destroy(Bitset *set);
  *
  *  - No memory is allocated or freed.
  *
- *  - set->n_words == old(set->n_words);
+ *  - set->n_words == old(set->n_words).
  *
- *  - All previously obtained pointers remain valid.
+ *  - set->words == old(set->words): all previously obtained pointers
+ *    remain valid.
  */
 void bitset_add(Bitset *set, uint64_t value);
 
@@ -201,9 +202,10 @@ void bitset_add(Bitset *set, uint64_t value);
  *
  *  - No memory is allocated or freed.
  *
- *  - set->n_words == old(set->n_words);
+ *  - set->n_words == old(set->n_words).
  *
- *  - All previously obtained pointers remain valid.
+ *  - set->words == old(set->words): all previously obtained pointers
+ *    remain valid.
  */
 void bitset_delete(Bitset *set, uint64_t value);
 
@@ -224,9 +226,10 @@ void bitset_delete(Bitset *set, uint64_t value);
  *
  *  - No memory is allocated or freed.
  *
- *  - set->n_words == old(set->n_words);
+ *  - set->n_words == old(set->n_words).
  *
- *  - All previously obtained pointers remain valid.
+ *  - set->words == old(set->words): all previously obtained pointers
+ *    remain valid.
  *
  * RESULT:
  *  - If the bit at position bit_idx of set->words[word_idx] is 1:
@@ -260,9 +263,10 @@ bool bitset_has(const Bitset *set, uint64_t value);
  *
  *  - No memory is allocated or freed.
  *
- *  - set->n_words == old(set->n_words);
+ *  - set->n_words == old(set->n_words).
  *
- *  - All previously obtained pointers remain valid.
+ *  - set->words == old(set->words): all previously obtained pointers
+ *    remain valid.
  *
  * RESULT:
  *  - Returns the old value of bit bit_idx of set->words[word_idx]:
@@ -291,9 +295,10 @@ bool bitset_test_and_set(Bitset *set, uint64_t value);
  *      - For each i in [0, n_words):
  *          - set->words[i] == 0.
  *
- *  - set->n_words == old(set->n_words);
+ *      - set->n_words == old(set->n_words).
  *
- *  - All previously obtained pointers remain valid.
+ *      - set->words == old(set->words): all previously obtained pointers
+ *        remain valid.
  */
 void bitset_clear(Bitset *set);
 
