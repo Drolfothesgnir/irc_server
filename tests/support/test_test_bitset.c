@@ -18,6 +18,9 @@
 #define N_WORDS_DEFAULT 16
 #define N_WORDS_MAX 1024
 #define SKIP_NONE SIZE_MAX
+#define CHILD_SETUP_FAILURE 125
+
+typedef void (*Fn)(void);
 
 typedef struct {
     uint64_t words[N_WORDS_MAX];
@@ -57,6 +60,12 @@ static const TestCase testcases[] = {
 
 static const size_t n_cases = sizeof(testcases) / sizeof(testcases[0]);
 
+// This creates a subprocess via fork(), runs fn and returns
+// the waitpid status.
+static int run_in_child(Fn fn);
+static void check_aborts(Fn fn);
+static void check_exits_with(Fn fn, int code);
+
 static void destroy_and_check(Bitset *set);
 static void check_zero_state(const Bitset *set);
 static void check_initialized_state(const Bitset *set);
@@ -66,8 +75,42 @@ static uint64_t xorshift64(uint64_t *state);
 static void fill_background(Bitset *set, uint64_t *seed);
 
 /* INIT */
+static void child_init_alloc_fail(void);
+static void child_init_null_ptr(void);
+static void child_init_non_zero_words(void);
+static void child_init_non_zero_n_words(void);
+static void child_init_non_zero(void);
+
+static const uint64_t init_bad_args[] = {
+    0,
+    SIZE_MAX / sizeof(uint64_t) + 1
+};
+
+static uint64_t test_words[] = {
+    UINT64_C(0x0000000000000001),
+    UINT64_C(0x0000000000000002),
+    UINT64_C(0x0000000000000004),
+    UINT64_C(0x0000000000000008),
+    UINT64_C(0x0000000000000010),
+    UINT64_C(0x0000000000000020),
+    UINT64_C(0x0000000000000040),
+    UINT64_C(0x0000000000000080)
+};
+
+typedef {
+    uint64_t *words;
+    size_t n_words;
+    size_t n_words_arg;
+} InitTestCase;
+
+static const InitTestCase init_testcases[] = {
+    { .words = &test_words, .n_words = 0, .n_words_arg = 1 },
+    // TODO: finish it; add static const char *cond field
+}
+
 static void test_init_valid(void);
 static void test_init_alloc_failed(void);
+static void test_failed_pre(void);
 /* INIT END */
 
 /* ADD */
@@ -88,6 +131,14 @@ int main(void)
 }
 
 /* INIT */
+
+static void child_init_null_ptr(void)
+{
+    bitset_init(NULL, 1);
+
+    _exit(0);
+}
+
 static void test_init_valid(void)
 {
     Bitset set = {0};
@@ -105,64 +156,82 @@ static void test_init_valid(void)
     report_pass(__func__);
 }
 
+static void child_init_alloc_fail(void)
+{
+    Bitset set = {0};
+
+    force_alloc_fail(1);
+    bitset_init(&set, N_WORDS_DEFAULT);
+
+    _exit(0);
+}
+
+
 static void test_init_alloc_failed(void)
 {
-    // This is needed to prevent double printing
-    fflush(stdout);
-    fflush(stderr);
-
-    // The idea is that we spawn a child process
-    // which will call bitset_init with failed calloc
-    // and we will be able to check of it exited properly.
-    // We wouldn't be able to do it in the main process,
-    // because the whole program including checks would be closed.
-    pid_t pid = fork();
-
-    // pid < 0 means error,
-    // pid == 0 means we are inside a child process and
-    // pid > 0 means we are inside the parent process
-
-    if (pid < 0) {
-        perror("fork");
-        exit(EXIT_FAILURE);
-    }
-
-    if (pid == 0) {
-        // bitset_init has its own error message for the
-        // calloc fail and this line just redirects it to nowhere.
-        if (freopen("/dev/null", "w", stderr) == NULL) {
-            perror("freopen");
-            abort();
-        }
-
-        Bitset set = {0};
-
-        force_alloc_fail(1);
-        bitset_init(&set, N_WORDS_DEFAULT);
-
-        // We use _exit() instead of exit() because exit() also
-        // performs some cleanups which should be done from
-        // the parent process and not from a child one.
-        _exit(0);
-    }
-
-    int status;
-
-    // The parent process will block here until
-    // the chuld with that pid ends.
-    // waitpid returns -1 on error. This check means
-    // that status is never read uninitialized in the next check.
-    CHECK(waitpid(pid, &status, 0) == pid);
-
-    // This one checks if a process finished with exit(), _exit()
-    // or returning from main().
-    // If the process was aborted it will be false.
-    CHECK(WIFEXITED(status));
-
-    CHECK(WEXITSTATUS(status) == EXIT_FAILURE);
-
-    report_pass(__func__);
+    check_exits_with(
+        child_init_alloc_fail, EXIT_FAILURE
+    );
 }
+
+// static void test_init_alloc_failed(void)
+// {
+//     // This is needed to prevent double printing
+//     fflush(stdout);
+//     fflush(stderr);
+// 
+//     // The idea is that we spawn a child process
+//     // which will call bitset_init with failed calloc
+//     // and we will be able to check of it exited properly.
+//     // We wouldn't be able to do it in the main process,
+//     // because the whole program including checks would be closed.
+//     pid_t pid = fork();
+// 
+//     // pid < 0 means error,
+//     // pid == 0 means we are inside a child process and
+//     // pid > 0 means we are inside the parent process
+// 
+//     if (pid < 0) {
+//         perror("fork");
+//         exit(EXIT_FAILURE);
+//     }
+// 
+//     if (pid == 0) {
+//         // bitset_init has its own error message for the
+//         // calloc fail and this line just redirects it to nowhere.
+//         if (freopen("/dev/null", "w", stderr) == NULL) {
+//             perror("freopen");
+//             abort();
+//         }
+// 
+//         Bitset set = {0};
+// 
+//         force_alloc_fail(1);
+//         bitset_init(&set, N_WORDS_DEFAULT);
+// 
+//         // We use _exit() instead of exit() because exit() also
+//         // performs some cleanups which should be done from
+//         // the parent process and not from a child one.
+//         _exit(0);
+//     }
+// 
+//     int status;
+// 
+//     // The parent process will block here until
+//     // the chuld with that pid ends.
+//     // waitpid returns -1 on error. This check means
+//     // that status is never read uninitialized in the next check.
+//     CHECK(waitpid(pid, &status, 0) == pid);
+// 
+//     // This one checks if a process finished with exit(), _exit()
+//     // or returning from main().
+//     // If the process was aborted it will be false.
+//     CHECK(WIFEXITED(status));
+// 
+//     CHECK(WEXITSTATUS(status) == EXIT_FAILURE);
+// 
+//     report_pass(__func__);
+// }
 
 /* INIT END */
 
@@ -223,6 +292,76 @@ static void test_add_idempotent(void)
 }
 
 /* ADD END */
+
+static int run_in_child(Fn fn)
+{
+    // This is needed to prevent double printing
+    fflush(stdout);
+    fflush(stderr);
+
+    // The idea is that we spawn a child process
+    // which will call bitset_init with failed calloc
+    // and we will be able to check of it exited properly.
+    // We wouldn't be able to do it in the main process,
+    // because the whole program including checks would be closed.
+    pid_t pid = fork();
+
+    // pid < 0 means error,
+    // pid == 0 means we are inside a child process and
+    // pid > 0 means we are inside the parent process
+
+    if (pid < 0) {
+        perror("fork");
+        exit(EXIT_FAILURE);
+    }
+
+    if (pid == 0) {
+        // bitset_init has its own error message for the
+        // calloc fail and this line just redirects it to nowhere.
+        if (freopen("/dev/null", "w", stderr) == NULL) {
+            _exit(CHILD_SETUP_FAILURE);
+        }
+
+        fn();
+
+        // We use _exit() instead of exit() because exit() also
+        // performs some cleanups which should be done from
+        // the parent process and not from a child one.
+        _exit(0);
+    }
+
+    int status;
+
+    // The parent process will block here until
+    // the chuld with that pid ends.
+    // waitpid returns -1 on error. This check means
+    // that status is never read uninitialized in the next check.
+    CHECK(waitpid(pid, &status, 0) == pid);
+
+    if (WIFEXITED(status) && WEXITSTATUS(status) == CHILD_SETUP_FAILURE) {
+        fprintf(stderr, "CHECK FAILED: %s:%d: child setup failed (freopen)\n",
+            __FILE__, __LINE__);
+        exit(EXIT_FAILURE);
+    }
+
+    return status;
+}
+
+static void check_aborts(Fn fn)
+{
+    int status = run_in_child(fn);
+
+    CHECK(WIFSIGNALED(status));
+    CHECK(WTERMSIG(status) == SIGABRT);
+}
+
+static void check_exits_with(Fn fn, int code)
+{
+    int status = run_in_child(fn);
+
+    CHECK(WIFEXITED(status));
+    CHECK(WEXITSTATUS(status) == code);
+}
 
 static void set_snapshot_save(
     SetSnapshot *snapshot,
