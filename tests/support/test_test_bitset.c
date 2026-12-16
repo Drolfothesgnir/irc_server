@@ -10,6 +10,7 @@
 #include <unistd.h>
 #include <sys/wait.h>
 #include <stdbool.h>
+#include <errno.h>
 
 #include "test_bitset.h"
 #include "test_allocator.h"
@@ -19,6 +20,7 @@
 #define N_WORDS_MAX 1024
 #define SKIP_NONE SIZE_MAX
 #define CHILD_SETUP_FAILURE 125
+#define STDERR_OUTPUT_SIZE 4096
 
 typedef void (*Fn)(void);
 
@@ -60,9 +62,16 @@ static const TestCase testcases[] = {
 
 static const size_t n_cases = sizeof(testcases) / sizeof(testcases[0]);
 
+typedef struct {
+    int status;
+    char stderr_output[STDERR_OUTPUT_SIZE];
+    size_t stderr_len;
+    bool truncated;
+} ChildResult;
+
 // This creates a subprocess via fork(), runs fn and returns
 // the waitpid status.
-static int run_in_child(Fn fn);
+static void run_in_child(Childresult *result, Fn fn);
 static void check_aborts(Fn fn);
 static void check_exits_with(Fn fn, int code);
 
@@ -75,16 +84,16 @@ static uint64_t xorshift64(uint64_t *state);
 static void fill_background(Bitset *set, uint64_t *seed);
 
 /* INIT */
-static void child_init_alloc_fail(void);
-static void child_init_null_ptr(void);
-static void child_init_non_zero_words(void);
-static void child_init_non_zero_n_words(void);
-static void child_init_non_zero(void);
-
-static const uint64_t init_bad_args[] = {
-    0,
-    SIZE_MAX / sizeof(uint64_t) + 1
-};
+// static void child_init_alloc_fail(void);
+// static void child_init_null_ptr(void);
+// static void child_init_non_zero_words(void);
+// static void child_init_non_zero_n_words(void);
+// static void child_init_non_zero(void);
+// 
+// static const uint64_t init_bad_args[] = {
+//     0,
+//     SIZE_MAX / sizeof(uint64_t) + 1
+// };
 
 static uint64_t test_words[] = {
     UINT64_C(0x0000000000000001),
@@ -101,16 +110,22 @@ typedef {
     uint64_t *words;
     size_t n_words;
     size_t n_words_arg;
+    const char *cond;
 } InitTestCase;
 
+// TODO: add `const void *ctx` as parameter to the run_in_child
 static const InitTestCase init_testcases[] = {
-    { .words = &test_words, .n_words = 0, .n_words_arg = 1 },
-    // TODO: finish it; add static const char *cond field
+    {
+        .words = &test_words,
+        .n_words = 0,
+        .n_words_arg = 1,
+        .cond = "set->words == NULL"
+    }
 }
 
 static void test_init_valid(void);
 static void test_init_alloc_failed(void);
-static void test_failed_pre(void);
+static void test_init_failed_pre(void);
 /* INIT END */
 
 /* ADD */
@@ -132,12 +147,12 @@ int main(void)
 
 /* INIT */
 
-static void child_init_null_ptr(void)
-{
-    bitset_init(NULL, 1);
-
-    _exit(0);
-}
+// static void child_init_null_ptr(void)
+// {
+//     bitset_init(NULL, 1);
+// 
+//     _exit(0);
+// }
 
 static void test_init_valid(void)
 {
@@ -156,23 +171,34 @@ static void test_init_valid(void)
     report_pass(__func__);
 }
 
-static void child_init_alloc_fail(void)
+static void test_init_failed_pre(void)
 {
-    Bitset set = {0};
+    size_t n_cases = sizeof(init_testcases) /
+                     sizeof(init_testcases[0]);
 
-    force_alloc_fail(1);
-    bitset_init(&set, N_WORDS_DEFAULT);
+    for (size_t i = 0; i < n_cases; i++) {
+        InitTestCase tc = init_testcases[i];
 
-    _exit(0);
+        run_in_child(&result, // what to do here?
 }
 
-
-static void test_init_alloc_failed(void)
-{
-    check_exits_with(
-        child_init_alloc_fail, EXIT_FAILURE
-    );
-}
+// static void child_init_alloc_fail(void)
+// {
+//     Bitset set = {0};
+// 
+//     force_alloc_fail(1);
+//     bitset_init(&set, N_WORDS_DEFAULT);
+// 
+//     _exit(0);
+// }
+// 
+// 
+// static void test_init_alloc_failed(void)
+// {
+//     check_exits_with(
+//         child_init_alloc_fail, EXIT_FAILURE
+//     );
+// }
 
 // static void test_init_alloc_failed(void)
 // {
@@ -293,11 +319,20 @@ static void test_add_idempotent(void)
 
 /* ADD END */
 
-static int run_in_child(Fn fn)
+static void run_in_child(ChildResult *result, Fn fn)
 {
     // This is needed to prevent double printing
     fflush(stdout);
-    fflush(stderr);
+    // fflush(stderr);
+
+    // Proccess communication via pipe
+    // The child writes to fds[1], the parent reads from fds[0]
+    int fds[2];
+
+    if (pipe(fds) == -1) {
+        perror("pipe");
+        exit(EXIT_FAILURE);
+    }
 
     // The idea is that we spawn a child process
     // which will call bitset_init with failed calloc
@@ -312,13 +347,24 @@ static int run_in_child(Fn fn)
 
     if (pid < 0) {
         perror("fork");
+        close(fds[0]);
+        close(fds[1]);
         exit(EXIT_FAILURE);
     }
 
     if (pid == 0) {
-        // bitset_init has its own error message for the
-        // calloc fail and this line just redirects it to nowhere.
-        if (freopen("/dev/null", "w", stderr) == NULL) {
+        // closing unused end of the pipe inside the child
+        close(fds[0]);
+
+        if (dup2(fds[1], STDERR_FILENO) == -1) {
+            close(fds[1]);
+            perror("dup2");
+            _exit(CHILD_SETUP_FAILURE);
+        }
+
+        if (fds[1] != STDERR_FILENO) {
+            close(fds[1]);
+            perror("dup2");
             _exit(CHILD_SETUP_FAILURE);
         }
 
@@ -329,6 +375,48 @@ static int run_in_child(Fn fn)
         // the parent process and not from a child one.
         _exit(0);
     }
+
+    // Inside the parent process
+    close(fds[1]);
+    
+    // we need to drain the error output first
+    size_t total = 0;
+    size_t cap = STDERR_OUTPUT_SIZE - 1;
+
+    char discard[256];
+
+    while (1) {
+        ssize_t n;
+
+        if (total < cap) {
+            n = read(
+                fds[1],
+                result->stderr_output + total,
+                cap - total
+            );
+            total += (size_t)n;
+        } else {
+            n = read(fds[1], discard, sizeof(discard);
+            if (n > 0)
+                result->truncated = true;
+        }
+
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+
+            perror("read");
+            break;
+        }
+
+        if (n == 0)
+            break;
+    }
+
+    result->stderr_output[total] = '\0';
+    result->stderr_len = total;
+
+    close(fds[0]);
 
     int status;
 
@@ -344,7 +432,7 @@ static int run_in_child(Fn fn)
         exit(EXIT_FAILURE);
     }
 
-    return status;
+    result->status = status;
 }
 
 static void check_aborts(Fn fn)
