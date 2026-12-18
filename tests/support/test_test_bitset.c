@@ -11,6 +11,8 @@
 #include <sys/wait.h>
 #include <stdbool.h>
 #include <errno.h>
+#include <string.h>
+#include <signal.h>
 
 #include "test_bitset.h"
 #include "test_allocator.h"
@@ -22,7 +24,10 @@
 #define CHILD_SETUP_FAILURE 125
 #define STDERR_OUTPUT_SIZE 4096
 
-typedef void (*Fn)(void);
+/* UTILITIES */
+
+typedef const void *Context;
+typedef void (*ChildFn)(Context ctx);
 
 typedef struct {
     uint64_t words[N_WORDS_MAX];
@@ -66,14 +71,29 @@ typedef struct {
     int status;
     char stderr_output[STDERR_OUTPUT_SIZE];
     size_t stderr_len;
-    bool truncated;
+    bool truncated; // this is probably redundant
 } ChildResult;
 
 // This creates a subprocess via fork(), runs fn and returns
 // the waitpid status.
-static void run_in_child(Childresult *result, Fn fn);
-static void check_aborts(Fn fn);
-static void check_exits_with(Fn fn, int code);
+static void run_in_child(
+    ChildResult *result,
+    ChildFn fn,
+    Context ctx
+);
+
+static void check_aborts(
+    ChildResult *result,
+    ChildFn fn,
+    Context ctx
+);
+
+static void check_exits_with(
+    ChildResult *result,
+    ChildFn fn,
+    Context ctx,
+    int code
+);
 
 static void destroy_and_check(Bitset *set);
 static void check_zero_state(const Bitset *set);
@@ -82,6 +102,8 @@ static void add_all_cases_and_check(Bitset *set);
 static void report_pass(const char *name);
 static uint64_t xorshift64(uint64_t *state);
 static void fill_background(Bitset *set, uint64_t *seed);
+
+/* UTILITIES END */
 
 /* INIT */
 // static void child_init_alloc_fail(void);
@@ -95,36 +117,62 @@ static void fill_background(Bitset *set, uint64_t *seed);
 //     SIZE_MAX / sizeof(uint64_t) + 1
 // };
 
-static uint64_t test_words[] = {
-    UINT64_C(0x0000000000000001),
-    UINT64_C(0x0000000000000002),
-    UINT64_C(0x0000000000000004),
-    UINT64_C(0x0000000000000008),
-    UINT64_C(0x0000000000000010),
-    UINT64_C(0x0000000000000020),
-    UINT64_C(0x0000000000000040),
-    UINT64_C(0x0000000000000080)
-};
+// static uint64_t test_words[] = {
+//     UINT64_C(0x0000000000000001),
+//     UINT64_C(0x0000000000000002),
+//     UINT64_C(0x0000000000000004),
+//     UINT64_C(0x0000000000000008),
+//     UINT64_C(0x0000000000000010),
+//     UINT64_C(0x0000000000000020),
+//     UINT64_C(0x0000000000000040),
+//     UINT64_C(0x0000000000000080)
+// };
 
-typedef {
-    uint64_t *words;
+static uint64_t dummy_word;
+
+typedef struct {
+    bool pass_null;
+    Bitset start;
     size_t n_words;
-    size_t n_words_arg;
     const char *cond;
-} InitTestCase;
+} InitBadCase;
 
-// TODO: add `const void *ctx` as parameter to the run_in_child
-static const InitTestCase init_testcases[] = {
+static const InitBadCase init_bad_cases[] = {
     {
-        .words = &test_words,
+        .pass_null = true,
+        .start = { .words = NULL, .n_words = 0 },
         .n_words = 0,
-        .n_words_arg = 1,
+        .cond = "set != NULL"
+    },
+    {
+        .pass_null = false,
+        .start = { .words = &dummy_word, .n_words = 0 },
+        .n_words = 0,
         .cond = "set->words == NULL"
     }
+};
+
+static void child_init(Context ctx) {
+    const InitBadCase *tc = ctx;
+
+    Bitset set = tc->start;
+    bitset_init(tc->pass_null ? NULL : &set, tc->n_words);
 }
 
+static void check_violation(
+    ChildFn fn,
+    InitBadCase *tc
+)
+{
+    ChildResult result = {0};
+
+    check_aborts(&result, fn, tc);
+
+    CHECK(strstr(result.stderr_output, tc->cond) != NULL);
+}
+    
 static void test_init_valid(void);
-static void test_init_alloc_failed(void);
+// static void test_init_alloc_failed(void);
 static void test_init_failed_pre(void);
 /* INIT END */
 
@@ -136,7 +184,7 @@ static void test_add_idempotent(void);
 int main(void)
 {
     test_init_valid();
-    test_init_alloc_failed();
+    test_init_failed_pre();
 
     test_add_sets_bits();
     test_add_idempotent();
@@ -146,13 +194,6 @@ int main(void)
 }
 
 /* INIT */
-
-// static void child_init_null_ptr(void)
-// {
-//     bitset_init(NULL, 1);
-// 
-//     _exit(0);
-// }
 
 static void test_init_valid(void)
 {
@@ -173,13 +214,16 @@ static void test_init_valid(void)
 
 static void test_init_failed_pre(void)
 {
-    size_t n_cases = sizeof(init_testcases) /
-                     sizeof(init_testcases[0]);
+    size_t n_cases = sizeof(init_bad_cases) /
+                     sizeof(init_bad_cases[0]);
 
     for (size_t i = 0; i < n_cases; i++) {
-        InitTestCase tc = init_testcases[i];
+        InitBadCase tc = init_bad_cases[i];
 
-        run_in_child(&result, // what to do here?
+        check_violation(child_init, &tc);
+    }
+
+    report_pass(__func__);
 }
 
 // static void child_init_alloc_fail(void)
@@ -319,7 +363,11 @@ static void test_add_idempotent(void)
 
 /* ADD END */
 
-static void run_in_child(ChildResult *result, Fn fn)
+static void run_in_child(
+    ChildResult *result,
+    ChildFn fn,
+    Context ctx
+)
 {
     // This is needed to prevent double printing
     fflush(stdout);
@@ -364,11 +412,9 @@ static void run_in_child(ChildResult *result, Fn fn)
 
         if (fds[1] != STDERR_FILENO) {
             close(fds[1]);
-            perror("dup2");
-            _exit(CHILD_SETUP_FAILURE);
         }
 
-        fn();
+        fn(ctx);
 
         // We use _exit() instead of exit() because exit() also
         // performs some cleanups which should be done from
@@ -385,18 +431,20 @@ static void run_in_child(ChildResult *result, Fn fn)
 
     char discard[256];
 
+    // TODO: refactor this loop
     while (1) {
+        fprintf(stdout, "total == %zu\n", total);
         ssize_t n;
 
         if (total < cap) {
             n = read(
-                fds[1],
+                fds[0],
                 result->stderr_output + total,
                 cap - total
             );
             total += (size_t)n;
         } else {
-            n = read(fds[1], discard, sizeof(discard);
+            n = read(fds[0], discard, sizeof(discard));
             if (n > 0)
                 result->truncated = true;
         }
@@ -427,7 +475,7 @@ static void run_in_child(ChildResult *result, Fn fn)
     CHECK(waitpid(pid, &status, 0) == pid);
 
     if (WIFEXITED(status) && WEXITSTATUS(status) == CHILD_SETUP_FAILURE) {
-        fprintf(stderr, "CHECK FAILED: %s:%d: child setup failed (freopen)\n",
+        fprintf(stderr, "CHECK FAILED: %s:%d: child setup failed\n",
             __FILE__, __LINE__);
         exit(EXIT_FAILURE);
     }
@@ -435,20 +483,29 @@ static void run_in_child(ChildResult *result, Fn fn)
     result->status = status;
 }
 
-static void check_aborts(Fn fn)
+static void check_aborts(
+    ChildResult *result,
+    ChildFn fn,
+    Context ctx
+)
 {
-    int status = run_in_child(fn);
+    run_in_child(result, fn, ctx);
 
-    CHECK(WIFSIGNALED(status));
-    CHECK(WTERMSIG(status) == SIGABRT);
+    CHECK(WIFSIGNALED(result->status));
+    CHECK(WTERMSIG(result->status) == SIGABRT);
 }
 
-static void check_exits_with(Fn fn, int code)
+static void check_exits_with(
+    ChildResult *result,
+    ChildFn fn,
+    Context ctx,
+    int code
+)
 {
-    int status = run_in_child(fn);
+    run_in_child(result, fn, ctx);
 
-    CHECK(WIFEXITED(status));
-    CHECK(WEXITSTATUS(status) == code);
+    CHECK(WIFEXITED(result->status));
+    CHECK(WEXITSTATUS(result->status) == code);
 }
 
 static void set_snapshot_save(
