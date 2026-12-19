@@ -74,8 +74,8 @@ typedef struct {
     bool truncated; // this is probably redundant
 } ChildResult;
 
-// This creates a subprocess via fork(), runs fn and returns
-// the waitpid status.
+// This creates a subprocess via fork(), runs fn with the
+// provided context and fill the result.
 static void run_in_child(
     ChildResult *result,
     ChildFn fn,
@@ -106,27 +106,6 @@ static void fill_background(Bitset *set, uint64_t *seed);
 /* UTILITIES END */
 
 /* INIT */
-// static void child_init_alloc_fail(void);
-// static void child_init_null_ptr(void);
-// static void child_init_non_zero_words(void);
-// static void child_init_non_zero_n_words(void);
-// static void child_init_non_zero(void);
-// 
-// static const uint64_t init_bad_args[] = {
-//     0,
-//     SIZE_MAX / sizeof(uint64_t) + 1
-// };
-
-// static uint64_t test_words[] = {
-//     UINT64_C(0x0000000000000001),
-//     UINT64_C(0x0000000000000002),
-//     UINT64_C(0x0000000000000004),
-//     UINT64_C(0x0000000000000008),
-//     UINT64_C(0x0000000000000010),
-//     UINT64_C(0x0000000000000020),
-//     UINT64_C(0x0000000000000040),
-//     UINT64_C(0x0000000000000080)
-// };
 
 static uint64_t dummy_word;
 
@@ -161,18 +140,25 @@ static void child_init(Context ctx) {
 
 static void check_violation(
     ChildFn fn,
-    InitBadCase *tc
+    Context ctx,
+    const char *cond
 )
 {
     ChildResult result = {0};
 
-    check_aborts(&result, fn, tc);
+    check_aborts(&result, fn, ctx);
 
-    CHECK(strstr(result.stderr_output, tc->cond) != NULL);
+    CHECK(
+        strstr(result.stderr_output, cond) != NULL
+    );
+
+    CHECK(
+        strstr(result.stderr_output, "contract violation") != NULL
+    );
 }
     
 static void test_init_valid(void);
-// static void test_init_alloc_failed(void);
+static void test_init_alloc_failed(void);
 static void test_init_failed_pre(void);
 /* INIT END */
 
@@ -184,6 +170,7 @@ static void test_add_idempotent(void);
 int main(void)
 {
     test_init_valid();
+    test_init_alloc_failed();
     test_init_failed_pre();
 
     test_add_sets_bits();
@@ -220,88 +207,36 @@ static void test_init_failed_pre(void)
     for (size_t i = 0; i < n_cases; i++) {
         InitBadCase tc = init_bad_cases[i];
 
-        check_violation(child_init, &tc);
+        check_violation(child_init, (Context)&tc, tc.cond);
     }
 
     report_pass(__func__);
 }
 
-// static void child_init_alloc_fail(void)
-// {
-//     Bitset set = {0};
-// 
-//     force_alloc_fail(1);
-//     bitset_init(&set, N_WORDS_DEFAULT);
-// 
-//     _exit(0);
-// }
-// 
-// 
-// static void test_init_alloc_failed(void)
-// {
-//     check_exits_with(
-//         child_init_alloc_fail, EXIT_FAILURE
-//     );
-// }
+static void child_init_alloc_fail(Context ctx)
+{
+    (void)ctx;
+    Bitset set = {0};
 
-// static void test_init_alloc_failed(void)
-// {
-//     // This is needed to prevent double printing
-//     fflush(stdout);
-//     fflush(stderr);
-// 
-//     // The idea is that we spawn a child process
-//     // which will call bitset_init with failed calloc
-//     // and we will be able to check of it exited properly.
-//     // We wouldn't be able to do it in the main process,
-//     // because the whole program including checks would be closed.
-//     pid_t pid = fork();
-// 
-//     // pid < 0 means error,
-//     // pid == 0 means we are inside a child process and
-//     // pid > 0 means we are inside the parent process
-// 
-//     if (pid < 0) {
-//         perror("fork");
-//         exit(EXIT_FAILURE);
-//     }
-// 
-//     if (pid == 0) {
-//         // bitset_init has its own error message for the
-//         // calloc fail and this line just redirects it to nowhere.
-//         if (freopen("/dev/null", "w", stderr) == NULL) {
-//             perror("freopen");
-//             abort();
-//         }
-// 
-//         Bitset set = {0};
-// 
-//         force_alloc_fail(1);
-//         bitset_init(&set, N_WORDS_DEFAULT);
-// 
-//         // We use _exit() instead of exit() because exit() also
-//         // performs some cleanups which should be done from
-//         // the parent process and not from a child one.
-//         _exit(0);
-//     }
-// 
-//     int status;
-// 
-//     // The parent process will block here until
-//     // the chuld with that pid ends.
-//     // waitpid returns -1 on error. This check means
-//     // that status is never read uninitialized in the next check.
-//     CHECK(waitpid(pid, &status, 0) == pid);
-// 
-//     // This one checks if a process finished with exit(), _exit()
-//     // or returning from main().
-//     // If the process was aborted it will be false.
-//     CHECK(WIFEXITED(status));
-// 
-//     CHECK(WEXITSTATUS(status) == EXIT_FAILURE);
-// 
-//     report_pass(__func__);
-// }
+    force_alloc_fail(1);
+    bitset_init(&set, N_WORDS_DEFAULT);
+
+    _exit(0);
+}
+ 
+static void test_init_alloc_failed(void)
+{
+    ChildResult result = {0};
+
+    check_exits_with(
+        &result,
+        child_init_alloc_fail,
+        NULL,
+        EXIT_FAILURE
+    );
+
+    report_pass(__func__);
+}
 
 /* INIT END */
 
@@ -430,24 +365,16 @@ static void run_in_child(
     size_t cap = STDERR_OUTPUT_SIZE - 1;
 
     char discard[256];
+    bool truncated = false;
 
-    // TODO: refactor this loop
     while (1) {
-        fprintf(stdout, "total == %zu\n", total);
         ssize_t n;
 
-        if (total < cap) {
-            n = read(
-                fds[0],
-                result->stderr_output + total,
-                cap - total
-            );
-            total += (size_t)n;
-        } else {
-            n = read(fds[0], discard, sizeof(discard));
-            if (n > 0)
-                result->truncated = true;
-        }
+        n = read(
+            fds[0],
+            result->stderr_output + total,
+            cap - total
+        );
 
         if (n < 0) {
             if (errno == EINTR)
@@ -459,6 +386,37 @@ static void run_in_child(
 
         if (n == 0)
             break;
+
+        size_t additional = (size_t)n;
+
+        if (total + additional < cap) {
+            total += additional;
+        } else {
+            truncated = true;
+            break;
+        }
+    }
+
+    // draining the pipe
+    if (truncated) {
+        while (1) {
+            ssize_t n;
+
+            n = read(fds[0], discard, 256);
+
+            if (n < 0) {
+                if (errno == EINTR)
+                    continue;
+
+                perror("read");
+                break;
+            }
+
+            if (n == 0)
+                break;
+        }
+
+        result->truncated = true;
     }
 
     result->stderr_output[total] = '\0';
