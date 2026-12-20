@@ -95,6 +95,12 @@ static void check_exits_with(
     int code
 );
 
+static void check_violation(
+    ChildFn fn,
+    Context ctx,
+    const char *cond
+);
+
 static void destroy_and_check(Bitset *set);
 static void check_zero_state(const Bitset *set);
 static void check_initialized_state(const Bitset *set);
@@ -120,14 +126,32 @@ static const InitBadCase init_bad_cases[] = {
     {
         .pass_null = true,
         .start = { .words = NULL, .n_words = 0 },
-        .n_words = 0,
+        .n_words = 1,
         .cond = "set != NULL"
     },
     {
         .pass_null = false,
         .start = { .words = &dummy_word, .n_words = 0 },
-        .n_words = 0,
+        .n_words = 1,
         .cond = "set->words == NULL"
+    },
+    {
+        .pass_null = false,
+        .start = { .words = NULL, .n_words = 1 },
+        .n_words = 1,
+        .cond = "set->n_words == 0"
+    },
+    {
+        .pass_null = false,
+        .start = { .words = NULL, .n_words = 0 },
+        .n_words = 0,
+        .cond = "n_words > 0"
+    },
+    {
+        .pass_null = false,
+        .start = { .words = NULL, .n_words = 0 },
+        .n_words = SIZE_MAX / sizeof(uint64_t) + 1,
+        .cond = "n_words <= SIZE_MAX / sizeof(uint64_t)"
     }
 };
 
@@ -138,33 +162,49 @@ static void child_init(Context ctx) {
     bitset_init(tc->pass_null ? NULL : &set, tc->n_words);
 }
 
-static void check_violation(
-    ChildFn fn,
-    Context ctx,
-    const char *cond
-)
-{
-    ChildResult result = {0};
-
-    check_aborts(&result, fn, ctx);
-
-    CHECK(
-        strstr(result.stderr_output, cond) != NULL
-    );
-
-    CHECK(
-        strstr(result.stderr_output, "contract violation") != NULL
-    );
-}
-    
 static void test_init_valid(void);
 static void test_init_alloc_failed(void);
 static void test_init_failed_pre(void);
 /* INIT END */
 
+/* DESTROY */
+
+typedef struct {
+    Bitset start;
+    const char *cond;
+} DestroyBadCase;
+
+static const DestroyBadCase destroy_bad_cases[] = {
+    {
+        .start = { .words = &dummy_word, .n_words = 0 },
+        .cond = "(set->words == NULL) == (set->n_words == 0)"
+    },
+    {
+        .start = { .words = NULL, .n_words = 1 },
+        .cond = "(set->words == NULL) == (set->n_words == 0)"
+    }
+};
+
+static void child_destroy(Context ctx)
+{
+    const DestroyBadCase *tc = ctx;
+
+    Bitset set = tc->start;
+    bitset_destroy(&set);
+}
+
+static void test_destroy_null_set(void);
+static void test_destroy_zero_state(void);
+static void test_destroy_valid(void);
+static void test_destroy_failed_pre(void);
+
+/* DESTROY END */
+
 /* ADD */
+
 static void test_add_sets_bits(void);
 static void test_add_idempotent(void);
+
 /* ADD END */
 
 int main(void)
@@ -172,6 +212,11 @@ int main(void)
     test_init_valid();
     test_init_alloc_failed();
     test_init_failed_pre();
+
+    test_destroy_null_set();
+    test_destroy_zero_state();
+    test_destroy_valid();
+    test_destroy_failed_pre();
 
     test_add_sets_bits();
     test_add_idempotent();
@@ -199,20 +244,6 @@ static void test_init_valid(void)
     report_pass(__func__);
 }
 
-static void test_init_failed_pre(void)
-{
-    size_t n_cases = sizeof(init_bad_cases) /
-                     sizeof(init_bad_cases[0]);
-
-    for (size_t i = 0; i < n_cases; i++) {
-        InitBadCase tc = init_bad_cases[i];
-
-        check_violation(child_init, (Context)&tc, tc.cond);
-    }
-
-    report_pass(__func__);
-}
-
 static void child_init_alloc_fail(Context ctx)
 {
     (void)ctx;
@@ -220,10 +251,8 @@ static void child_init_alloc_fail(Context ctx)
 
     force_alloc_fail(1);
     bitset_init(&set, N_WORDS_DEFAULT);
-
-    _exit(0);
 }
- 
+
 static void test_init_alloc_failed(void)
 {
     ChildResult result = {0};
@@ -235,10 +264,89 @@ static void test_init_alloc_failed(void)
         EXIT_FAILURE
     );
 
+    CHECK(
+        strstr(
+            result.stderr_output,
+            "Failed to allocate memory"
+        ) != NULL
+    );
+
+    report_pass(__func__);
+}
+
+static void test_init_failed_pre(void)
+{
+    size_t n_cases = sizeof(init_bad_cases) /
+                     sizeof(init_bad_cases[0]);
+
+    for (size_t i = 0; i < n_cases; i++) {
+        check_violation(
+            child_init,
+            &init_bad_cases[i],
+            init_bad_cases[i].cond
+        );
+    }
+
     report_pass(__func__);
 }
 
 /* INIT END */
+
+/* DESTROY */
+
+static void test_destroy_null_set(void)
+{
+    alloc_stats_reset();
+    bitset_destroy(NULL);
+    check_no_alloc();
+
+    report_pass(__func__);
+}
+
+static void test_destroy_zero_state(void)
+{
+    Bitset set = { .words = NULL, .n_words = 0 };
+
+    alloc_stats_reset();
+    bitset_destroy(&set);
+    check_no_alloc();
+    check_zero_state(&set);
+
+    report_pass(__func__);
+}
+
+static void test_destroy_valid(void)
+{
+    Bitset set = {0};
+
+    bitset_init(&set, 16);
+    check_initialized_state(&set);
+
+    alloc_stats_reset();
+    bitset_destroy(&set);
+    check_zero_state(&set);
+    check_alloc(0, 0, 0, 1);
+
+    report_pass(__func__);
+}
+
+static void test_destroy_failed_pre(void)
+{
+    size_t n_cases = sizeof(destroy_bad_cases) /
+                     sizeof(destroy_bad_cases[0]);
+
+    for (size_t i = 0; i < n_cases; i++) {
+        check_violation(
+            child_destroy,
+            &destroy_bad_cases[i],
+            destroy_bad_cases[i].cond
+        );
+    }
+
+    report_pass(__func__);
+}
+
+/* DESTROY END */
 
 /* ADD */
 
@@ -278,15 +386,15 @@ static void test_add_idempotent(void)
 
     for (size_t i = 0; i < n_cases; i++) {
         TestCase tc = testcases[i];
-    
+
         fill_background(&set, &seed);            /* non-zero words */
         bitset_add(&set, tc.value);              /* first call: puts the bit in */
-    
+
         set_snapshot_save(&snapshot, &set);      /* state AFTER the first call */
-    
+
         alloc_stats_reset();
         bitset_add(&set, tc.value);              /* second call: must be a no-op */
-    
+
         check_no_alloc();
         set_snapshot_check_unchanged(&snapshot, &set, SKIP_NONE);
     }
@@ -318,8 +426,8 @@ static void run_in_child(
     }
 
     // The idea is that we spawn a child process
-    // which will call bitset_init with failed calloc
-    // and we will be able to check of it exited properly.
+    // which will call the provided ChildFn
+    // and we will be able to check if it exited properly.
     // We wouldn't be able to do it in the main process,
     // because the whole program including checks would be closed.
     pid_t pid = fork();
@@ -359,8 +467,9 @@ static void run_in_child(
 
     // Inside the parent process
     close(fds[1]);
-    
+
     // we need to drain the error output first
+    // so the child cannot block when the pipe is full
     size_t total = 0;
     size_t cap = STDERR_OUTPUT_SIZE - 1;
 
@@ -387,11 +496,8 @@ static void run_in_child(
         if (n == 0)
             break;
 
-        size_t additional = (size_t)n;
-
-        if (total + additional < cap) {
-            total += additional;
-        } else {
+        total += (size_t)n;
+        if (total == cap) {
             truncated = true;
             break;
         }
@@ -464,6 +570,38 @@ static void check_exits_with(
 
     CHECK(WIFEXITED(result->status));
     CHECK(WEXITSTATUS(result->status) == code);
+}
+
+static void check_violation(
+    ChildFn fn,
+    Context ctx,
+    const char *cond
+)
+{
+    ChildResult result = {0};
+
+    check_aborts(&result, fn, ctx);
+
+    bool has_cond = strstr(result.stderr_output, cond) != NULL;
+
+    bool has_title =
+            strstr(result.stderr_output, "contract violation") != NULL;
+
+    static const char *format_trunc =
+        "[test_bitset]: check_voilation stderr output: %s... (truncated)\n";
+
+    static const char *format_full =
+        "[test_bitset]: check_voilation stderr output: %s\n";
+
+    if (!has_cond || !has_title)
+        fprintf(
+            stdout,
+            result.truncated ? format_trunc : format_full,
+            result.stderr_output
+        );
+
+    CHECK(has_cond);
+    CHECK(has_title);
 }
 
 static void set_snapshot_save(
