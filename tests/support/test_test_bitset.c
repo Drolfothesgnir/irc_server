@@ -260,6 +260,22 @@ static void test_add_failed_pre(void);
 
 /* ADD END */
 
+/* DELETE */
+
+static void child_delete(Context ctx)
+{
+    const BrokenInvariantCase *tc = ctx;
+    Bitset set = tc->start;
+
+    bitset_delete(tc->pass_null ? NULL : &set, tc->value);
+}
+
+static void test_delete_removes_bits(void);
+static void test_delete_idempotent(void);
+static void test_delete_failed_pre(void);
+
+/* DELETE END */
+
 int main(void)
 {
     test_init_valid();
@@ -274,6 +290,10 @@ int main(void)
     test_add_sets_bits();
     test_add_idempotent();
     test_add_failed_pre();
+
+    test_delete_removes_bits();
+    test_delete_idempotent();
+    test_delete_failed_pre();
 
     printf("[test_bitset]: all tests passed.\n");
     return 0;
@@ -474,6 +494,70 @@ static void test_add_failed_pre(void)
 }
 
 /* ADD END */
+
+/* DELETE */
+
+static void test_delete_removes_bits(void)
+{
+    Bitset set = {0};
+    SetSnapshot snapshot = {0};
+
+    bitset_init(&set, N_WORDS_DEFAULT);
+    check_initialized_state(&set);
+
+    /* ADDING AND DELETING TO AN INITIALLY EMPTY SET */
+
+    for (size_t i = 0; i < n_cases; i++)
+        bitset_add(&set, testcases[i].value);
+
+    for (size_t i = 0; i < n_cases; i++) {
+        TestCase tc = testcases[i];
+
+        set_snapshot_save(&snapshot, &set);
+
+        alloc_stats_reset();
+        bitset_delete(&set, tc.value);
+
+        check_initialized_state(&set);
+        CHECK((set.words[tc.word_idx] & tc.word) == 0);
+        set_snapshot_check_unchanged(&snapshot, &set, tc.word_idx);
+        check_no_alloc();
+    }
+
+    /* ADDING AND DELETING TO A NON-EMPTY SET */
+
+    bitset_clear(&set);
+
+    uint64_t seed = 37;
+
+    fill_background(&set, &seed);
+
+    for (size_t i = 0; i < n_cases; i++)
+        bitset_add(&set, testcases[i].value);
+
+    for (size_t i = 0; i < n_cases; i++) {
+        TestCase tc = testcases[i];
+
+        set_snapshot_save(&snapshot, &set);
+
+        alloc_stats_reset();
+        bitset_delete(&set, tc.value);
+
+        check_initialized_state(&set);
+        CHECK((set.words[tc.word_idx] & tc.word) == 0);
+        set_snapshot_check_unchanged(&snapshot, &set, tc.word_idx);
+        check_no_alloc();
+    }
+
+    destroy_and_check(&set);
+
+    report_pass(__func__);
+}
+
+static void test_delete_idempotent(void);
+static void test_delete_failed_pre(void);
+
+/* DELETE END */
 
 static void run_in_child(
     ChildResult *result,
