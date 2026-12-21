@@ -13,6 +13,7 @@
 #include <errno.h>
 #include <string.h>
 #include <signal.h>
+#include <sys/prctl.h>
 
 #include "test_bitset.h"
 #include "test_allocator.h"
@@ -55,6 +56,8 @@ typedef struct {
     uint64_t word;
 } TestCase;
 
+static uint64_t dummy_word;
+
 static const TestCase testcases[] = {
     { .value =    0, .word_idx =  0, .word = UINT64_C(0x0000000000000001) },
     { .value =   31, .word_idx =  0, .word = UINT64_C(0x0000000080000000) },
@@ -68,10 +71,53 @@ static const TestCase testcases[] = {
 static const size_t n_cases = sizeof(testcases) / sizeof(testcases[0]);
 
 typedef struct {
+    Bitset start;
+    uint64_t value;
+    const char *cond;
+    bool pass_null;
+} BrokenInvariantCase;
+
+static const BrokenInvariantCase br_inv_cases[] = {
+    {
+        .start = { .words = NULL, .n_words = 0 },
+        .value = 0,
+        .cond = "(set) != NULL",
+        .pass_null = true
+    },
+    {
+        .start = { .words = NULL, .n_words = 1 },
+        .value = 1,
+        .cond = "(set)->words != NULL",
+        .pass_null = false
+    },
+    {
+        .start = { .words = &dummy_word, .n_words = 0 },
+        .value = 1,
+        .cond = "(set)->n_words > 0",
+        .pass_null = false
+    },
+    {
+        .start = {
+            .words = &dummy_word,
+            .n_words = SIZE_MAX / sizeof(uint64_t) + 1
+        },
+        .value = 1,
+        .cond = "(set)->n_words <= SIZE_MAX / sizeof(uint64_t)",
+        .pass_null = false
+    },
+    {
+        .start = { .words = &dummy_word, .n_words = 1 },
+        .value = 64,
+        .cond = "(value) / 64 < (set)->n_words",
+        .pass_null = false
+    }
+};
+
+typedef struct {
     int status;
     char stderr_output[STDERR_OUTPUT_SIZE];
     size_t stderr_len;
-    bool truncated; // this is probably redundant
+    bool truncated;
 } ChildResult;
 
 // This creates a subprocess via fork(), runs fn with the
@@ -112,8 +158,6 @@ static void fill_background(Bitset *set, uint64_t *seed);
 /* UTILITIES END */
 
 /* INIT */
-
-static uint64_t dummy_word;
 
 typedef struct {
     bool pass_null;
@@ -202,8 +246,17 @@ static void test_destroy_failed_pre(void);
 
 /* ADD */
 
+static void child_add(Context ctx)
+{
+    const BrokenInvariantCase *tc = ctx;
+    Bitset set = tc->start;
+
+    bitset_add(tc->pass_null ? NULL : &set, tc->value);
+}
+
 static void test_add_sets_bits(void);
 static void test_add_idempotent(void);
+static void test_add_failed_pre(void);
 
 /* ADD END */
 
@@ -220,6 +273,7 @@ int main(void)
 
     test_add_sets_bits();
     test_add_idempotent();
+    test_add_failed_pre();
 
     printf("[test_bitset]: all tests passed.\n");
     return 0;
@@ -404,6 +458,21 @@ static void test_add_idempotent(void)
     report_pass(__func__);
 }
 
+static void test_add_failed_pre(void)
+{
+    size_t n_cases = sizeof(br_inv_cases) / sizeof(br_inv_cases[0]);
+
+    for (size_t i = 0; i < n_cases; i++) {
+        check_violation(
+            child_add,
+            &br_inv_cases[i],
+            br_inv_cases[i].cond
+        );
+    }
+
+    report_pass(__func__);
+}
+
 /* ADD END */
 
 static void run_in_child(
@@ -456,6 +525,13 @@ static void run_in_child(
         if (fds[1] != STDERR_FILENO) {
             close(fds[1]);
         }
+
+        // this is used to prevent saving the crash report and
+        // save some time.
+        // The child is expected to crash (abort). Without this, every abort
+        // starts the system's crash handler (core_pattern), which costs
+        // ~100 ms+ per child. Linux-specific.
+        prctl(PR_SET_DUMPABLE, 0);
 
         fn(ctx);
 
