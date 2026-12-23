@@ -151,11 +151,14 @@ static void destroy_and_check(Bitset *set);
 static void check_zero_state(const Bitset *set);
 static void check_initialized_state(const Bitset *set);
 static void add_all_cases_and_check(Bitset *set);
+static void add_all_cases_delete_and_check(Bitset *set);
 static void report_pass(const char *name);
 static uint64_t xorshift64(uint64_t *state);
 static void fill_background(Bitset *set, uint64_t *seed);
 
 /* UTILITIES END */
+
+
 
 /* INIT */
 
@@ -209,7 +212,10 @@ static void child_init(Context ctx) {
 static void test_init_valid(void);
 static void test_init_alloc_failed(void);
 static void test_init_failed_pre(void);
+
 /* INIT END */
+
+
 
 /* DESTROY */
 
@@ -244,6 +250,8 @@ static void test_destroy_failed_pre(void);
 
 /* DESTROY END */
 
+
+
 /* ADD */
 
 static void child_add(Context ctx)
@@ -259,6 +267,8 @@ static void test_add_idempotent(void);
 static void test_add_failed_pre(void);
 
 /* ADD END */
+
+
 
 /* DELETE */
 
@@ -366,6 +376,8 @@ static void test_init_failed_pre(void)
 
 /* INIT END */
 
+
+
 /* DESTROY */
 
 static void test_destroy_null_set(void)
@@ -421,6 +433,8 @@ static void test_destroy_failed_pre(void)
 }
 
 /* DESTROY END */
+
+
 
 /* ADD */
 
@@ -495,34 +509,20 @@ static void test_add_failed_pre(void)
 
 /* ADD END */
 
+
+
 /* DELETE */
 
 static void test_delete_removes_bits(void)
 {
     Bitset set = {0};
-    SetSnapshot snapshot = {0};
 
     bitset_init(&set, N_WORDS_DEFAULT);
     check_initialized_state(&set);
 
     /* ADDING AND DELETING TO AN INITIALLY EMPTY SET */
 
-    for (size_t i = 0; i < n_cases; i++)
-        bitset_add(&set, testcases[i].value);
-
-    for (size_t i = 0; i < n_cases; i++) {
-        TestCase tc = testcases[i];
-
-        set_snapshot_save(&snapshot, &set);
-
-        alloc_stats_reset();
-        bitset_delete(&set, tc.value);
-
-        check_initialized_state(&set);
-        CHECK((set.words[tc.word_idx] & tc.word) == 0);
-        set_snapshot_check_unchanged(&snapshot, &set, tc.word_idx);
-        check_no_alloc();
-    }
+    add_all_cases_delete_and_check(&set);
 
     /* ADDING AND DELETING TO A NON-EMPTY SET */
 
@@ -532,13 +532,33 @@ static void test_delete_removes_bits(void)
 
     fill_background(&set, &seed);
 
-    for (size_t i = 0; i < n_cases; i++)
-        bitset_add(&set, testcases[i].value);
+    add_all_cases_delete_and_check(&set);
+
+    destroy_and_check(&set);
+
+    report_pass(__func__);
+}
+
+static void test_delete_idempotent(void)
+{
+    Bitset set = {0};
+    SetSnapshot snapshot = {0};
+
+    bitset_init(&set, N_WORDS_DEFAULT);
+    check_initialized_state(&set);
+
+    uint64_t seed = 61;
+    fill_background(&set, &seed);
 
     for (size_t i = 0; i < n_cases; i++) {
         TestCase tc = testcases[i];
 
+        bitset_add(&set, tc.value);
         set_snapshot_save(&snapshot, &set);
+
+        bitset_delete(&set, tc.value);
+
+        CHECK((set.words[tc.word_idx] & tc.word) == 0);
 
         alloc_stats_reset();
         bitset_delete(&set, tc.value);
@@ -554,10 +574,26 @@ static void test_delete_removes_bits(void)
     report_pass(__func__);
 }
 
-static void test_delete_idempotent(void);
-static void test_delete_failed_pre(void);
+static void test_delete_failed_pre(void)
+{
+    size_t n_cases = sizeof(br_inv_cases) / sizeof(br_inv_cases[0]);
+
+    for (size_t i = 0; i < n_cases; i++) {
+        check_violation(
+            child_delete,
+            &br_inv_cases[i],
+            br_inv_cases[i].cond
+        );
+    }
+
+    report_pass(__func__);
+}
 
 /* DELETE END */
+
+
+
+/* UTILITIES */
 
 static void run_in_child(
     ChildResult *result,
@@ -827,6 +863,28 @@ static void add_all_cases_and_check(Bitset *set)
         bitset_add(set, tc.value);
         check_initialized_state(set);
         CHECK(set->words[tc.word_idx] == (old_word | tc.word));
+        set_snapshot_check_unchanged(&snapshot, set, tc.word_idx);
+        check_no_alloc();
+    }
+}
+
+static void add_all_cases_delete_and_check(Bitset *set)
+{
+    SetSnapshot snapshot = {0};
+
+    for (size_t i = 0; i < n_cases; i++)
+        bitset_add(set, testcases[i].value);
+
+    for (size_t i = 0; i < n_cases; i++) {
+        TestCase tc = testcases[i];
+
+        set_snapshot_save(&snapshot, set);
+
+        alloc_stats_reset();
+        bitset_delete(set, tc.value);
+
+        check_initialized_state(set);
+        CHECK((set->words[tc.word_idx] & tc.word) == 0);
         set_snapshot_check_unchanged(&snapshot, set, tc.word_idx);
         check_no_alloc();
     }
