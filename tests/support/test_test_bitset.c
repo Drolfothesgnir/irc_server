@@ -85,6 +85,12 @@ static const BrokenInvariantCase br_inv_cases[] = {
         .pass_null = true
     },
     {
+        .start = { .words = NULL, .n_words = 0 },
+        .value = 1,
+        .cond = "(set)->words != NULL",
+        .pass_null = false
+    },
+    {
         .start = { .words = NULL, .n_words = 1 },
         .value = 1,
         .cond = "(set)->words != NULL",
@@ -546,8 +552,6 @@ static void test_delete_removes_bits(void)
 
     /* ADDING AND DELETING TO A NON-EMPTY SET */
 
-    bitset_clear(&set);
-
     uint64_t seed = 37;
 
     fill_background(&set, &seed);
@@ -574,9 +578,10 @@ static void test_delete_idempotent(void)
         TestCase tc = testcases[i];
 
         bitset_add(&set, tc.value);
-        set_snapshot_save(&snapshot, &set);
 
         bitset_delete(&set, tc.value);
+
+        set_snapshot_save(&snapshot, &set);
 
         CHECK((set.words[tc.word_idx] & tc.word) == 0);
 
@@ -585,7 +590,7 @@ static void test_delete_idempotent(void)
 
         check_initialized_state(&set);
         CHECK((set.words[tc.word_idx] & tc.word) == 0);
-        set_snapshot_check_unchanged(&snapshot, &set, tc.word_idx);
+        set_snapshot_check_unchanged(&snapshot, &set, SKIP_NONE);
         check_no_alloc();
     }
 
@@ -740,12 +745,10 @@ static void run_in_child(
             close(fds[1]);
         }
 
-        // this is used to prevent saving the crash report and
-        // save some time.
         // The child is expected to crash (abort). Without this, every abort
         // starts the system's crash handler (core_pattern), which costs
         // ~100 ms+ per child. Linux-specific.
-        prctl(PR_SET_DUMPABLE, 0);
+        (void)prctl(PR_SET_DUMPABLE, 0);
 
         fn(ctx);
 
@@ -975,10 +978,12 @@ static void add_all_cases_delete_and_check(Bitset *set)
         set_snapshot_save(&snapshot, set);
 
         alloc_stats_reset();
+        uint64_t old_word = set->words[tc.word_idx];
         bitset_delete(set, tc.value);
 
         check_initialized_state(set);
         CHECK((set->words[tc.word_idx] & tc.word) == 0);
+        CHECK(set->words[tc.word_idx] == (old_word & ~tc.word));
         set_snapshot_check_unchanged(&snapshot, set, tc.word_idx);
         check_no_alloc();
     }
