@@ -286,6 +286,23 @@ static void test_delete_failed_pre(void);
 
 /* DELETE END */
 
+
+
+/* HAS */
+
+static void child_has(Context ctx)
+{
+    const BrokenInvariantCase *tc = ctx;
+
+    bitset_has(tc->pass_null ? NULL : &tc->start, tc->value);
+}
+
+static void test_has_repeated_add_delete(void);
+static void test_has_failed_pre(void);
+
+/* HAS END */
+
+
 int main(void)
 {
     test_init_valid();
@@ -304,6 +321,9 @@ int main(void)
     test_delete_removes_bits();
     test_delete_idempotent();
     test_delete_failed_pre();
+
+    test_has_repeated_add_delete();
+    test_has_failed_pre();
 
     printf("[test_bitset]: all tests passed.\n");
     return 0;
@@ -593,7 +613,81 @@ static void test_delete_failed_pre(void)
 
 
 
+/* HAS */
+
+static void add_and_check_has(Bitset *set)
+{
+    SetSnapshot snapshot = {0};
+
+    for (size_t i = 0; i < n_cases; i++) {
+        TestCase tc = testcases[i];
+
+        bitset_add(set, tc.value);
+        set_snapshot_save(&snapshot, set);
+
+        alloc_stats_reset();
+        CHECK(bitset_has(set, tc.value) == true);
+
+        check_initialized_state(set);
+        set_snapshot_check_unchanged(&snapshot, set, SKIP_NONE);
+        check_no_alloc();
+    }
+}
+
+static void test_has_repeated_add_delete(void)
+{
+    Bitset set = {0};
+    SetSnapshot snapshot = {0};
+
+    bitset_init(&set, N_WORDS_DEFAULT);
+
+    uint64_t seed = 61;
+    fill_background(&set, &seed);
+
+    add_and_check_has(&set);
+
+    for (size_t i = 0; i < n_cases; i++) {
+        TestCase tc = testcases[i];
+
+        bitset_delete(&set, tc.value);
+        set_snapshot_save(&snapshot, &set);
+
+        alloc_stats_reset();
+        CHECK(bitset_has(&set, tc.value) == false);
+
+        check_initialized_state(&set);
+        set_snapshot_check_unchanged(&snapshot, &set, SKIP_NONE);
+        check_no_alloc();
+    }
+
+    add_and_check_has(&set);
+
+    destroy_and_check(&set);
+
+    report_pass(__func__);
+}
+
+static void test_has_failed_pre(void)
+{
+    size_t n_cases = sizeof(br_inv_cases) / sizeof(br_inv_cases[0]);
+
+    for (size_t i = 0; i < n_cases; i++) {
+        check_violation(
+            child_has,
+            &br_inv_cases[i],
+            br_inv_cases[i].cond
+        );
+    }
+
+    report_pass(__func__);
+}
+
+/* HAS END */
+
+
+
 /* UTILITIES */
+
 
 static void run_in_child(
     ChildResult *result,
