@@ -309,6 +309,23 @@ static void test_has_failed_pre(void);
 /* HAS END */
 
 
+
+/* TEST AND SET */
+
+static void child_test_and_set(Context ctx)
+{
+    const BrokenInvariantCase *tc = ctx;
+    Bitset set = tc->start;
+
+    bitset_test_and_set(tc->pass_null ? NULL : &set, tc->value);
+}
+
+static void test_test_and_set_value_is_set_initially(void);
+static void test_test_and_set_value_is_not_set_initially(void);
+static void test_test_and_set_failed_pre(void);
+
+/* TEST AND SET END */
+
 int main(void)
 {
     test_init_valid();
@@ -330,6 +347,10 @@ int main(void)
 
     test_has_repeated_add_delete();
     test_has_failed_pre();
+
+    test_test_and_set_value_is_set_initially();
+    test_test_and_set_value_is_not_set_initially();
+    test_test_and_set_failed_pre();
 
     printf("[test_bitset]: all tests passed.\n");
     return 0;
@@ -691,8 +712,92 @@ static void test_has_failed_pre(void)
 
 
 
-/* UTILITIES */
+/* TEST AND SET */
 
+static void test_test_and_set_value_is_set_initially(void)
+{
+    Bitset set = {0};
+    SetSnapshot snapshot = {0};
+
+    bitset_init(&set, N_WORDS_DEFAULT);
+
+    uint64_t seed = 31;
+    fill_background(&set, &seed);
+
+    for (size_t i = 0; i < n_cases; i++) {
+        TestCase tc = testcases[i];
+
+        bitset_add(&set, tc.value);
+
+        set_snapshot_save(&snapshot, &set);
+        uint64_t old_word = set.words[tc.word_idx];
+
+        alloc_stats_reset();
+        CHECK(bitset_test_and_set(&set, tc.value) == true);
+        check_initialized_state(&set);
+        CHECK(set.words[tc.word_idx] == (old_word | tc.word));
+        set_snapshot_check_unchanged(&snapshot, &set, SKIP_NONE);
+        check_no_alloc();
+    }
+
+    destroy_and_check(&set);
+
+    report_pass(__func__);
+}
+
+static void test_test_and_set_value_is_not_set_initially(void)
+{
+    Bitset set = {0};
+    SetSnapshot snapshot = {0};
+
+    bitset_init(&set, N_WORDS_DEFAULT);
+
+    uint64_t seed = 31;
+    fill_background(&set, &seed);
+
+    for (size_t i = 0; i < n_cases; i++) {
+        TestCase tc = testcases[i];
+
+        // in case of a randomly generated number equals to
+        // one of test case numbers.
+        bitset_delete(&set, tc.value);
+
+        set_snapshot_save(&snapshot, &set);
+        uint64_t old_word = set.words[tc.word_idx];
+
+        alloc_stats_reset();
+        CHECK(bitset_test_and_set(&set, tc.value) == false);
+        check_initialized_state(&set);
+        CHECK(set.words[tc.word_idx] == (old_word | tc.word));
+        set_snapshot_check_unchanged(&snapshot, &set, tc.word_idx);
+        check_no_alloc();
+    }
+
+    destroy_and_check(&set);
+
+    report_pass(__func__);
+}
+
+static void test_test_and_set_failed_pre(void)
+{
+    size_t n_cases = sizeof(br_inv_cases) / sizeof(br_inv_cases[0]);
+
+    for (size_t i = 0; i < n_cases; i++) {
+        check_violation(
+            child_test_and_set,
+            &br_inv_cases[i],
+            br_inv_cases[i].cond
+        );
+    }
+
+    report_pass(__func__);
+}
+
+/* TEST AND SET END */
+
+
+
+/* UTILITIES */
 
 static void run_in_child(
     ChildResult *result,
