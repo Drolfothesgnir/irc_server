@@ -75,9 +75,9 @@ typedef struct {
     uint64_t value;
     const char *cond;
     bool pass_null;
-} BrokenInvariantCase;
+} ValueOpBadCase;
 
-static const BrokenInvariantCase br_inv_cases[] = {
+static const ValueOpBadCase value_op_bad_cases[] = {
     {
         .start = { .words = NULL, .n_words = 0 },
         .value = 0,
@@ -262,7 +262,7 @@ static void test_destroy_failed_pre(void);
 
 static void child_add(Context ctx)
 {
-    const BrokenInvariantCase *tc = ctx;
+    const ValueOpBadCase *tc = ctx;
     Bitset set = tc->start;
 
     bitset_add(tc->pass_null ? NULL : &set, tc->value);
@@ -280,7 +280,7 @@ static void test_add_failed_pre(void);
 
 static void child_delete(Context ctx)
 {
-    const BrokenInvariantCase *tc = ctx;
+    const ValueOpBadCase *tc = ctx;
     Bitset set = tc->start;
 
     bitset_delete(tc->pass_null ? NULL : &set, tc->value);
@@ -298,7 +298,7 @@ static void test_delete_failed_pre(void);
 
 static void child_has(Context ctx)
 {
-    const BrokenInvariantCase *tc = ctx;
+    const ValueOpBadCase *tc = ctx;
 
     bitset_has(tc->pass_null ? NULL : &tc->start, tc->value);
 }
@@ -314,7 +314,7 @@ static void test_has_failed_pre(void);
 
 static void child_test_and_set(Context ctx)
 {
-    const BrokenInvariantCase *tc = ctx;
+    const ValueOpBadCase *tc = ctx;
     Bitset set = tc->start;
 
     bitset_test_and_set(tc->pass_null ? NULL : &set, tc->value);
@@ -325,6 +325,49 @@ static void test_test_and_set_value_is_not_set_initially(void);
 static void test_test_and_set_failed_pre(void);
 
 /* TEST AND SET END */
+
+
+
+/* CLEAR */
+
+typedef struct {
+    Bitset start;
+    const char *cond;
+} ClearBadCase;
+
+static const ClearBadCase clear_bad_cases[] = {
+    {
+        .start = { .words = &dummy_word, .n_words = 0 },
+        .cond = "(set->words == NULL) == (set->n_words == 0)"
+    },
+    {
+        .start = { .words = NULL, .n_words = 1 },
+        .cond = "(set->words == NULL) == (set->n_words == 0)"
+    },
+    {
+        .start = {
+            .words = &dummy_word,
+            .n_words = SIZE_MAX / sizeof(uint64_t) + 1
+        },
+        .cond = "set->n_words <= SIZE_MAX / sizeof(uint64_t)"
+    }
+};
+
+static void child_clear(Context ctx)
+{
+    const ClearBadCase *tc = ctx;
+    Bitset set = tc->start;
+
+    bitset_clear(&set);
+}
+
+static void test_clear_null_set(void);
+static void test_clear_zero_state(void);
+static void test_clear_valid(void);
+static void test_clear_idempotent(void);
+static void test_clear_failed_pre(void);
+
+/* CLEAR END */
 
 int main(void)
 {
@@ -351,6 +394,12 @@ int main(void)
     test_test_and_set_value_is_set_initially();
     test_test_and_set_value_is_not_set_initially();
     test_test_and_set_failed_pre();
+
+    test_clear_null_set();
+    test_clear_zero_state();
+    test_clear_valid();
+    test_clear_idempotent();
+    test_clear_failed_pre();
 
     printf("[test_bitset]: all tests passed.\n");
     return 0;
@@ -452,7 +501,7 @@ static void test_destroy_valid(void)
 {
     Bitset set = {0};
 
-    bitset_init(&set, 16);
+    bitset_init(&set, N_WORDS_DEFAULT);
     check_initialized_state(&set);
 
     alloc_stats_reset();
@@ -541,13 +590,14 @@ static void test_add_idempotent(void)
 
 static void test_add_failed_pre(void)
 {
-    size_t n_cases = sizeof(br_inv_cases) / sizeof(br_inv_cases[0]);
+    size_t n_cases = sizeof(value_op_bad_cases) /
+                     sizeof(value_op_bad_cases[0]);
 
     for (size_t i = 0; i < n_cases; i++) {
         check_violation(
             child_add,
-            &br_inv_cases[i],
-            br_inv_cases[i].cond
+            &value_op_bad_cases[i],
+            value_op_bad_cases[i].cond
         );
     }
 
@@ -610,7 +660,6 @@ static void test_delete_idempotent(void)
         bitset_delete(&set, tc.value);
 
         check_initialized_state(&set);
-        CHECK((set.words[tc.word_idx] & tc.word) == 0);
         set_snapshot_check_unchanged(&snapshot, &set, SKIP_NONE);
         check_no_alloc();
     }
@@ -622,13 +671,14 @@ static void test_delete_idempotent(void)
 
 static void test_delete_failed_pre(void)
 {
-    size_t n_cases = sizeof(br_inv_cases) / sizeof(br_inv_cases[0]);
+    size_t n_cases = sizeof(value_op_bad_cases) /
+                     sizeof(value_op_bad_cases[0]);
 
     for (size_t i = 0; i < n_cases; i++) {
         check_violation(
             child_delete,
-            &br_inv_cases[i],
-            br_inv_cases[i].cond
+            &value_op_bad_cases[i],
+            value_op_bad_cases[i].cond
         );
     }
 
@@ -695,13 +745,14 @@ static void test_has_repeated_add_delete(void)
 
 static void test_has_failed_pre(void)
 {
-    size_t n_cases = sizeof(br_inv_cases) / sizeof(br_inv_cases[0]);
+    size_t n_cases = sizeof(value_op_bad_cases) /
+                     sizeof(value_op_bad_cases[0]);
 
     for (size_t i = 0; i < n_cases; i++) {
         check_violation(
             child_has,
-            &br_inv_cases[i],
-            br_inv_cases[i].cond
+            &value_op_bad_cases[i],
+            value_op_bad_cases[i].cond
         );
     }
 
@@ -780,13 +831,14 @@ static void test_test_and_set_value_is_not_set_initially(void)
 
 static void test_test_and_set_failed_pre(void)
 {
-    size_t n_cases = sizeof(br_inv_cases) / sizeof(br_inv_cases[0]);
+    size_t n_cases = sizeof(value_op_bad_cases) /
+                     sizeof(value_op_bad_cases[0]);
 
     for (size_t i = 0; i < n_cases; i++) {
         check_violation(
             child_test_and_set,
-            &br_inv_cases[i],
-            br_inv_cases[i].cond
+            &value_op_bad_cases[i],
+            value_op_bad_cases[i].cond
         );
     }
 
@@ -794,6 +846,105 @@ static void test_test_and_set_failed_pre(void)
 }
 
 /* TEST AND SET END */
+
+
+
+/* CLEAR */
+
+static void test_clear_null_set(void)
+{
+    alloc_stats_reset();
+    bitset_clear(NULL);
+
+    check_no_alloc();
+
+    report_pass(__func__);
+}
+
+static void test_clear_zero_state(void)
+{
+    Bitset set = {0};
+
+    alloc_stats_reset();
+    bitset_clear(&set);
+
+    check_zero_state(&set);
+    check_no_alloc();
+
+    report_pass(__func__);
+}
+
+static void test_clear_valid(void)
+{
+    Bitset set = {0};
+
+    bitset_init(&set, N_WORDS_DEFAULT);
+
+    size_t old_n_words = set.n_words;
+    uint64_t *old_words = set.words;
+
+    uint64_t seed = 61;
+    fill_background(&set, &seed);
+
+    alloc_stats_reset();
+    bitset_clear(&set);
+
+    check_initialized_state(&set);
+    CHECK(set.words == old_words);
+    CHECK(set.n_words == old_n_words);
+    check_no_alloc();
+
+    for (size_t i = 0; i < set.n_words; i++)
+        CHECK(set.words[i] == 0);
+
+    destroy_and_check(&set);
+
+    report_pass(__func__);
+}
+
+static void test_clear_idempotent(void)
+{
+    Bitset set = {0};
+    SetSnapshot snapshot = {0};
+
+    bitset_init(&set, N_WORDS_DEFAULT);
+
+    uint64_t seed = 61;
+    fill_background(&set, &seed);
+
+    bitset_clear(&set);
+
+    set_snapshot_save(&snapshot, &set);
+
+    alloc_stats_reset();
+    bitset_clear(&set);
+
+    check_initialized_state(&set);
+    set_snapshot_check_unchanged(&snapshot, &set, SKIP_NONE);
+    check_no_alloc();
+
+    destroy_and_check(&set);
+
+    report_pass(__func__);
+}
+
+static void test_clear_failed_pre(void)
+{
+    size_t n_cases = sizeof(clear_bad_cases) /
+                     sizeof(clear_bad_cases[0]);
+
+    for (size_t i = 0; i < n_cases; i++) {
+        check_violation(
+            child_clear,
+            &clear_bad_cases[i],
+            clear_bad_cases[i].cond
+        );
+    }
+
+    report_pass(__func__);
+}
+
+/* CLEAR END */
 
 
 
@@ -986,14 +1137,14 @@ static void check_violation(
             strstr(result.stderr_output, "contract violation") != NULL;
 
     static const char *format_trunc =
-        "[test_bitset]: check_voilation stderr output: %s... (truncated)\n";
+        "[test_bitset]: check_violation stderr output: %s... (truncated)\n";
 
     static const char *format_full =
-        "[test_bitset]: check_voilation stderr output: %s\n";
+        "[test_bitset]: check_violation stderr output: %s\n";
 
     if (!has_cond || !has_title)
         fprintf(
-            stdout,
+            stderr,
             result.truncated ? format_trunc : format_full,
             result.stderr_output
         );
@@ -1087,7 +1238,6 @@ static void add_all_cases_delete_and_check(Bitset *set)
         bitset_delete(set, tc.value);
 
         check_initialized_state(set);
-        CHECK((set->words[tc.word_idx] & tc.word) == 0);
         CHECK(set->words[tc.word_idx] == (old_word & ~tc.word));
         set_snapshot_check_unchanged(&snapshot, set, tc.word_idx);
         check_no_alloc();
