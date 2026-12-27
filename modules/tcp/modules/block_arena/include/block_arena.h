@@ -141,7 +141,7 @@ typedef struct {
  *
  *      - index of the next block in the same chain.
  *
- *  - data is valid only unitil the arena grows, the chain
+ *  - data is valid only until the arena grows, the chain
  *    is discarded, or the arena is destroyed.
  */
 typedef struct {

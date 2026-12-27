@@ -105,7 +105,7 @@ BlockArenaResult block_arena_ensure_available_bytes(
             abort();
     }
 
-    size_t tail_next = (arena->free-count > 0)
+    size_t tail_next = (arena->free_count > 0)
                        ? arena->free_head
                        : NO_BLOCK;
 
