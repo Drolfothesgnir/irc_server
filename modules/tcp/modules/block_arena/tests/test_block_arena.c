@@ -34,9 +34,9 @@ static const ArenaBlock *get_block(
     size_t i
 );
 
-static void report_pass(const char *name);
+static void destroy_and_check(BlockArena *arena);
 
-// static const ArenaBlock dummy_block = {0};
+static void report_pass(const char *name);
 
 /* UTILITIES */
 
@@ -44,48 +44,35 @@ static void report_pass(const char *name);
 
 /* INIT */
 
-// typedef struct {
-//     BlockArena start;
-//     size_t initial_block_capacity;
-//     size_t max_block;
-//     BlockArenaResult expected_result;
-//     // const char *name;
-//     int forced_alloc_fail;
-//     bool check_alloc;
-// } InitTestCase;
-// 
-// static const InitTestCases init_test_cases[] = {
-//     {
-//         // cap > max_cap
-//         .start = {0},
-//         .initial_block_capacity = 20,
-//         .max_block = 10,
-//         .expected_result = BLOCK_ARENA_INVALID_BOUNDS,
-//         .forced_alloc_fail = 0,
-//         .check_alloc = true
-//     },
-//     {
-//         // alloc failed
-//         .start = {0},
-//         .initial_block_capacity = 10,
-//         .max_block = 10,
-//         .expected_result = BLOCK_ARENA_INVALID_BOUNDS,
-//         .forced_alloc_fail = 1,
-//         .check_alloc = true
-//     }
-// }
-        
 static void test_init_zero_init_block_cap(void);
+static void test_init_zero_cap_zero_max_cap(void);
+static void test_init_cap_greater_than_max_cap(void);
+static void test_init_max_cap_too_big(void);
+static void test_init_alloc_failed(void);
+static void test_init_ok(void);
 
 /* INIT END */
 
+static Bitset set;
+
 int main(void)
 {
+    bitset_init(&set, DEFAULT_MAX_BLOCKS);
+
     test_init_zero_init_block_cap();
+    test_init_zero_cap_zero_max_cap();
+    test_init_cap_greater_than_max_cap();
+    test_init_max_cap_too_big();
+    test_init_alloc_failed();
+    test_init_ok();
+
+    bitset_destroy(&set);
 
     printf("[block_arena]: all tests passed.\n");
     return 0;
 } 
+
+/* INIT */
 
 static void test_init_zero_init_block_cap(void)
 {
@@ -93,10 +80,15 @@ static void test_init_zero_init_block_cap(void)
 
     alloc_stats_reset();
 
-    block_arena_init(&arena, 0, DEFAULT_MAX_BLOCKS);
+    BlockArenaResult result = block_arena_init(
+        &arena,
+        0,
+        DEFAULT_MAX_BLOCKS
+    );
+    CHECK(result == BLOCK_ARENA_OK);
 
     check_no_alloc();
-    /* JobStorage zero state check */
+    /* BlockStorage zero state check */
     CHECK(arena.storage.data == NULL);
     CHECK(arena.storage.capacity == 0);
     CHECK(arena.storage.max_capacity == DEFAULT_MAX_BLOCKS);
@@ -107,6 +99,115 @@ static void test_init_zero_init_block_cap(void)
 
     report_pass(__func__);
 }
+
+static void test_init_zero_cap_zero_max_cap(void)
+{
+    BlockArena arena = {0};
+
+    alloc_stats_reset();
+
+    BlockArenaResult result = block_arena_init(&arena, 0, 0);
+    CHECK(result == BLOCK_ARENA_OK);
+
+    check_no_alloc();
+    check_zero_state(&arena);
+
+    report_pass(__func__);
+}
+
+static void test_init_cap_greater_than_max_cap(void)
+{
+    BlockArena arena = {0};
+
+    alloc_stats_reset();
+
+    // failing allocation to verify that
+    // the invalid bounds are checked and reported first.
+    force_alloc_fail(1);
+
+    BlockArenaResult result = block_arena_init(
+        &arena,
+        DEFAULT_MAX_BLOCKS + 1,
+        DEFAULT_MAX_BLOCKS
+    );
+    force_alloc_fail(0);
+    CHECK(result == BLOCK_ARENA_INVALID_BOUNDS);
+
+    check_no_alloc();
+    check_zero_state(&arena);
+
+    report_pass(__func__);
+}
+
+static void test_init_max_cap_too_big(void)
+{
+    BlockArena arena = {0};
+
+    alloc_stats_reset();
+
+    // failing allocation to verify that
+    // the invalid bounds are checked and reported first.
+    force_alloc_fail(1);
+
+    BlockArenaResult result = block_arena_init(
+        &arena,
+        DEFAULT_MAX_BLOCKS,
+        SIZE_MAX / sizeof(ArenaBlock) + 1
+    );
+    force_alloc_fail(0);
+    CHECK(result == BLOCK_ARENA_INVALID_BOUNDS);
+
+    check_no_alloc();
+    check_zero_state(&arena);
+
+    report_pass(__func__);
+}
+
+static void test_init_alloc_failed(void)
+{
+    BlockArena arena = {0};
+
+    alloc_stats_reset();
+
+    force_alloc_fail(1);
+
+    BlockArenaResult result = block_arena_init(
+        &arena,
+        16,
+        DEFAULT_MAX_BLOCKS
+    );
+    force_alloc_fail(0);
+    CHECK(result == BLOCK_ARENA_ALLOC_FAILED);
+
+    check_zero_state(&arena);
+
+    report_pass(__func__);
+}
+
+static void test_init_ok(void)
+{
+    BlockArena arena = {0};
+
+    BlockArenaResult result = block_arena_init(
+        &arena,
+        16,
+        DEFAULT_MAX_BLOCKS
+    );
+    CHECK(result == BLOCK_ARENA_OK);
+
+    CHECK(arena.free_count == 16);
+    check_arena_invariants(&arena);
+
+    destroy_and_check(&arena);
+
+    report_pass(__func__);
+}
+
+/* INIT END */
+
+
+
+/* UTILITIES */
 
 static void check_arena_invariants(const BlockArena *arena)
 {
@@ -169,8 +270,7 @@ static void check_unique_next(
 {
     CHECK(arena != NULL);
 
-    Bitset set = {0};
-    bitset_init(&set, DEFAULT_MAX_BLOCKS);
+    bitset_clear(&set);
 
     for (size_t i = 0; i < arena->storage.capacity; i++) {
         CHECK(i < arena->storage.capacity);
@@ -182,6 +282,12 @@ static void check_unique_next(
 
         CHECK(bitset_test_and_set(&set, (uint64_t)b->next) == false);
     }
+}
+
+static void destroy_and_check(BlockArena *arena)
+{
+    block_arena_destroy(arena);
+    check_zero_state(arena);
 }
 
 static void report_pass(const char *name)
