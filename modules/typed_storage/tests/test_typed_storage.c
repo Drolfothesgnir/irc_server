@@ -5,6 +5,7 @@
 #include "typed_storage.h"
 #include "test_assert.h"
 #include "test_allocator.h"
+#include "test_typed_storage_checks.h"
 
 /*
  * BUILD:
@@ -33,13 +34,11 @@
 
 DECLARE_TYPED_STORAGE(IntStorage, int)
 DEFINE_TYPED_STORAGE(IntStorage, int)
+DEFINE_TYPED_STORAGE_CHECKS(IntStorage, int)
 
 #define INT_STORAGE_SIZE_LIMIT (SIZE_MAX / sizeof(int))
 
 /* Helpers */
-static void check_storage_invariants(const IntStorage *storage);
-static void check_storage_zero_state(const IntStorage *storage);
-
 static int slot_value(size_t i);
 static void write_slots(IntStorage *storage, size_t from, size_t to);
 static void check_slots(const IntStorage *storage, size_t from, size_t to);
@@ -120,15 +119,15 @@ static void test_init_valid(void)
 
     StorageResult result = IntStorage_init(&storage, 2, 10);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     CHECK(storage.capacity == 2);
     CHECK(storage.max_capacity == 10);
     CHECK(storage.data != NULL);
 
     IntStorage_destroy(&storage);
-    check_storage_invariants(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_invariants(&storage);
+    check_IntStorage_zero_state(&storage);
 
     report_pass(__func__);
 }
@@ -140,7 +139,7 @@ static void test_init_zero_capacity(void)
     alloc_stats_reset();
     StorageResult result = IntStorage_init(&storage, 0, 10);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     CHECK(storage.capacity == 0);
     CHECK(storage.max_capacity == 10);
@@ -150,8 +149,8 @@ static void test_init_zero_capacity(void)
     /* Nothing is owned, so destroy() has nothing to release. */
     alloc_stats_reset();
     IntStorage_destroy(&storage);
-    check_storage_invariants(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_invariants(&storage);
+    check_IntStorage_zero_state(&storage);
     check_no_alloc();
 
     report_pass(__func__);
@@ -165,8 +164,8 @@ static void test_init_invalid_bounds(void)
     StorageResult result = IntStorage_init(&storage, 11, 10);
     CHECK(result == STORAGE_INVALID_BOUNDS);
 
-    check_storage_invariants(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_invariants(&storage);
+    check_IntStorage_zero_state(&storage);
     check_no_alloc();
 
     /* storage is unchanged (zero state): no destroy() needed. */
@@ -185,8 +184,8 @@ static void test_init_invalid_bounds_size_overflow(void)
     );
     CHECK(result == STORAGE_INVALID_BOUNDS);
 
-    check_storage_invariants(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_invariants(&storage);
+    check_IntStorage_zero_state(&storage);
     check_no_alloc();
 
     report_pass(__func__);
@@ -208,7 +207,7 @@ static void test_init_size_limit_boundary(void)
         INT_STORAGE_SIZE_LIMIT
     );
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     CHECK(storage.capacity == 0);
     CHECK(storage.max_capacity == INT_STORAGE_SIZE_LIMIT);
@@ -216,7 +215,7 @@ static void test_init_size_limit_boundary(void)
     check_no_alloc();
 
     IntStorage_destroy(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_zero_state(&storage);
 
     report_pass(__func__);
 }
@@ -231,23 +230,23 @@ static void test_init_zero_max_capacity(void)
 
     StorageResult result = IntStorage_init(&storage, 0, 0);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_invariants(&storage);
+    check_IntStorage_zero_state(&storage);
 
     alloc_stats_reset();
     result = IntStorage_ensure_capacity(&storage, 0);
     CHECK(result == STORAGE_OK);
-    check_storage_zero_state(&storage);
+    check_IntStorage_zero_state(&storage);
     check_no_alloc();
 
     alloc_stats_reset();
     result = IntStorage_ensure_capacity(&storage, 1);
     CHECK(result == STORAGE_MAX_CAPACITY);
-    check_storage_zero_state(&storage);
+    check_IntStorage_zero_state(&storage);
     check_no_alloc();
 
     IntStorage_destroy(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_zero_state(&storage);
 
     report_pass(__func__);
 }
@@ -261,8 +260,8 @@ static void test_init_alloc_failed(void)
     force_alloc_fail(0);
 
     CHECK(result == STORAGE_ALLOC_FAILED);
-    check_storage_invariants(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_invariants(&storage);
+    check_IntStorage_zero_state(&storage);
 
     report_pass(__func__);
 }
@@ -273,21 +272,21 @@ static void test_init_after_destroy(void)
 
     StorageResult result = IntStorage_init(&storage, 2, 10);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     IntStorage_destroy(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_zero_state(&storage);
 
     result = IntStorage_init(&storage, 5, 20);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     CHECK(storage.capacity == 5);
     CHECK(storage.max_capacity == 20);
     CHECK(storage.data != NULL);
 
     IntStorage_destroy(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_zero_state(&storage);
 
     report_pass(__func__);
 }
@@ -307,7 +306,7 @@ static void test_ensure_capacity_already_sufficient(void)
 
     StorageResult result = IntStorage_init(&storage, 5, 10);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     write_slots(&storage, 0, 5);
     int *original_data = storage.data;
@@ -315,7 +314,7 @@ static void test_ensure_capacity_already_sufficient(void)
     alloc_stats_reset();
     result = IntStorage_ensure_capacity(&storage, 3);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     CHECK(storage.capacity == 5);
     CHECK(storage.max_capacity == 10);
@@ -324,7 +323,7 @@ static void test_ensure_capacity_already_sufficient(void)
     check_no_alloc();
 
     IntStorage_destroy(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_zero_state(&storage);
 
     report_pass(__func__);
 }
@@ -335,7 +334,7 @@ static void test_ensure_capacity_equal_capacity(void)
 
     StorageResult result = IntStorage_init(&storage, 5, 10);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     write_slots(&storage, 0, 5);
     int *original_data = storage.data;
@@ -343,7 +342,7 @@ static void test_ensure_capacity_equal_capacity(void)
     alloc_stats_reset();
     result = IntStorage_ensure_capacity(&storage, 5);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     CHECK(storage.capacity == 5);
     CHECK(storage.max_capacity == 10);
@@ -352,7 +351,7 @@ static void test_ensure_capacity_equal_capacity(void)
     check_no_alloc();
 
     IntStorage_destroy(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_zero_state(&storage);
 
     report_pass(__func__);
 }
@@ -363,7 +362,7 @@ static void test_ensure_capacity_exceeds_max(void)
 
     StorageResult result = IntStorage_init(&storage, 5, 10);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     write_slots(&storage, 0, 5);
     int *original_data = storage.data;
@@ -371,7 +370,7 @@ static void test_ensure_capacity_exceeds_max(void)
     alloc_stats_reset();
     result = IntStorage_ensure_capacity(&storage, 11);
     CHECK(result == STORAGE_MAX_CAPACITY);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     CHECK(storage.capacity == 5);
     CHECK(storage.max_capacity == 10);
@@ -380,7 +379,7 @@ static void test_ensure_capacity_exceeds_max(void)
     check_no_alloc();
 
     IntStorage_destroy(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_zero_state(&storage);
 
     report_pass(__func__);
 }
@@ -391,11 +390,11 @@ static void test_ensure_capacity_from_zero(void)
 
     StorageResult result = IntStorage_init(&storage, 0, 10);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     result = IntStorage_ensure_capacity(&storage, 5);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     CHECK(storage.capacity >= 5);
     CHECK(storage.capacity <= 10);
@@ -403,7 +402,7 @@ static void test_ensure_capacity_from_zero(void)
     CHECK(storage.data != NULL);
 
     IntStorage_destroy(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_zero_state(&storage);
 
     report_pass(__func__);
 }
@@ -414,14 +413,14 @@ static void test_ensure_capacity_preserves_elements(void)
 
     StorageResult result = IntStorage_init(&storage, 2, 10);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     write_slots(&storage, 0, 2);
     size_t old_cap = storage.capacity;
 
     result = IntStorage_ensure_capacity(&storage, 5);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     CHECK(storage.capacity >= 5);
     CHECK(storage.capacity >= old_cap);
@@ -429,7 +428,7 @@ static void test_ensure_capacity_preserves_elements(void)
     check_slots(&storage, 0, old_cap);
 
     IntStorage_destroy(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_zero_state(&storage);
 
     report_pass(__func__);
 }
@@ -440,13 +439,13 @@ static void test_ensure_capacity_exact_max(void)
 
     StorageResult result = IntStorage_init(&storage, 2, 10);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     write_slots(&storage, 0, 2);
 
     result = IntStorage_ensure_capacity(&storage, 10);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     /* capacity >= 10 and capacity <= max_capacity == 10. */
     CHECK(storage.capacity == 10);
@@ -454,7 +453,7 @@ static void test_ensure_capacity_exact_max(void)
     check_slots(&storage, 0, 2);
 
     IntStorage_destroy(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_zero_state(&storage);
 
     report_pass(__func__);
 }
@@ -469,13 +468,13 @@ static void test_ensure_capacity_clamps_to_max(void)
 
     StorageResult result = IntStorage_init(&storage, 5, 7);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     write_slots(&storage, 0, 5);
 
     result = IntStorage_ensure_capacity(&storage, 6);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     CHECK(storage.capacity >= 6);
     CHECK(storage.capacity <= 7);
@@ -483,7 +482,7 @@ static void test_ensure_capacity_clamps_to_max(void)
     check_slots(&storage, 0, 5);
 
     IntStorage_destroy(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_zero_state(&storage);
 
     report_pass(__func__);
 }
@@ -494,7 +493,7 @@ static void test_ensure_capacity_alloc_failed_preserves_elements(void)
 
     StorageResult result = IntStorage_init(&storage, 5, 10);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     write_slots(&storage, 0, 5);
 
@@ -508,7 +507,7 @@ static void test_ensure_capacity_alloc_failed_preserves_elements(void)
     force_alloc_fail(0);
 
     CHECK(result == STORAGE_ALLOC_FAILED);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     CHECK(storage.capacity == 5);
     CHECK(storage.max_capacity == 10);
@@ -519,7 +518,7 @@ static void test_ensure_capacity_alloc_failed_preserves_elements(void)
     CHECK(alloc_stats.free_calls == 0);
 
     IntStorage_destroy(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_zero_state(&storage);
 
     report_pass(__func__);
 }
@@ -530,7 +529,7 @@ static void test_ensure_capacity_from_zero_alloc_failed(void)
 
     StorageResult result = IntStorage_init(&storage, 0, 10);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     alloc_stats_reset();
     force_alloc_fail(1);
@@ -538,7 +537,7 @@ static void test_ensure_capacity_from_zero_alloc_failed(void)
     force_alloc_fail(0);
 
     CHECK(result == STORAGE_ALLOC_FAILED);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     CHECK(storage.data == NULL);
     CHECK(storage.capacity == 0);
@@ -546,7 +545,7 @@ static void test_ensure_capacity_from_zero_alloc_failed(void)
     CHECK(alloc_stats.free_calls == 0);
 
     IntStorage_destroy(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_zero_state(&storage);
 
     report_pass(__func__);
 }
@@ -565,18 +564,18 @@ static void test_destroy_releases_allocation_once(void)
 
     StorageResult result = IntStorage_init(&storage, 2, 10);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     alloc_stats_reset();
     IntStorage_destroy(&storage);
-    check_storage_invariants(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_invariants(&storage);
+    check_IntStorage_zero_state(&storage);
     check_alloc(0, 0, 0, 1);
 
     alloc_stats_reset();
     IntStorage_destroy(&storage);
-    check_storage_invariants(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_invariants(&storage);
+    check_IntStorage_zero_state(&storage);
     check_no_alloc();
 
     report_pass(__func__);
@@ -592,7 +591,7 @@ static void test_get_unchecked_valid(void)
 
     StorageResult result = IntStorage_init(&storage, 3, 10);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     write_slots(&storage, 0, 3);
     int *old_data = storage.data;
@@ -607,7 +606,7 @@ static void test_get_unchecked_valid(void)
     CHECK(last == &storage.data[2]);
 
     /* POST: fields unchanged, no elements modified. */
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
     CHECK(storage.data == old_data);
     CHECK(storage.capacity == 3);
     CHECK(storage.max_capacity == 10);
@@ -621,7 +620,7 @@ static void test_get_unchecked_valid(void)
     CHECK(storage.data[2] == 84);
 
     IntStorage_destroy(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_zero_state(&storage);
 
     report_pass(__func__);
 }
@@ -632,7 +631,7 @@ static void test_get_const_unchecked_valid(void)
 
     StorageResult result = IntStorage_init(&storage, 3, 10);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     write_slots(&storage, 0, 3);
     int *old_data = storage.data;
@@ -653,14 +652,14 @@ static void test_get_const_unchecked_valid(void)
     CHECK(*last == slot_value(2));
 
     /* POST: fields unchanged, no elements modified. */
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
     CHECK(storage.data == old_data);
     CHECK(storage.capacity == 3);
     CHECK(storage.max_capacity == 10);
     check_slots(&storage, 0, 3);
 
     IntStorage_destroy(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_zero_state(&storage);
 
     report_pass(__func__);
 }
@@ -678,7 +677,7 @@ static void test_all_slots_writable_after_init(void)
 
     StorageResult result = IntStorage_init(&storage, 8, 64);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     alloc_stats_reset();
     write_slots(&storage, 0, storage.capacity);
@@ -686,7 +685,7 @@ static void test_all_slots_writable_after_init(void)
     check_no_alloc();
 
     IntStorage_destroy(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_zero_state(&storage);
 
     report_pass(__func__);
 }
@@ -703,7 +702,7 @@ static void test_all_slots_writable_after_growth(void)
 
     StorageResult result = IntStorage_init(&storage, 0, 100);
     CHECK(result == STORAGE_OK);
-    check_storage_invariants(&storage);
+    check_IntStorage_invariants(&storage);
 
     const size_t required[] = { 1, 2, 5, 9, 33, 70, 100 };
     const size_t steps = sizeof(required) / sizeof(required[0]);
@@ -713,7 +712,7 @@ static void test_all_slots_writable_after_growth(void)
 
         result = IntStorage_ensure_capacity(&storage, required[s]);
         CHECK(result == STORAGE_OK);
-        check_storage_invariants(&storage);
+        check_IntStorage_invariants(&storage);
 
         CHECK(storage.capacity >= required[s]);
         CHECK(storage.capacity >= old_cap);
@@ -727,7 +726,7 @@ static void test_all_slots_writable_after_growth(void)
     CHECK(storage.capacity == storage.max_capacity);
 
     IntStorage_destroy(&storage);
-    check_storage_zero_state(&storage);
+    check_IntStorage_zero_state(&storage);
 
     report_pass(__func__);
 }
@@ -735,22 +734,6 @@ static void test_all_slots_writable_after_growth(void)
 /* ------------------------------------------------------------------ */
 /* Helpers                                                            */
 /* ------------------------------------------------------------------ */
-
-static void check_storage_invariants(const IntStorage *storage)
-{
-    CHECK(storage != NULL);
-    CHECK(storage->capacity <= storage->max_capacity);
-    CHECK(storage->max_capacity <= INT_STORAGE_SIZE_LIMIT);
-    CHECK((storage->data == NULL) == (storage->capacity == 0));
-}
-
-static void check_storage_zero_state(const IntStorage *storage)
-{
-    CHECK(storage != NULL);
-    CHECK(storage->data == NULL);
-    CHECK(storage->capacity == 0);
-    CHECK(storage->max_capacity == 0);
-}
 
 /*
  * Value written to slot i. Different for every slot, so a lost or

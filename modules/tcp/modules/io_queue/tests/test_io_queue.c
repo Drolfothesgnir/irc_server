@@ -6,6 +6,9 @@
 #include "io_queue.h"
 #include "test_assert.h"
 #include "test_allocator.h"
+#include "test_typed_storage_checks.h"
+
+DEFINE_TYPED_STORAGE_CHECKS(JobStorage, IOJob)
 
 #define FIRST_JOB 100
 
@@ -1419,11 +1422,7 @@ static void test_mixed_operations(void)
 
 static void check_queue_invariants(const IOQueue *queue)
 {
-    /* JobStorage invariants check */
-    CHECK((queue->storage.data == NULL) ==
-            (queue->storage.capacity == 0));
-    CHECK(queue->storage.capacity <= queue->storage.max_capacity);
-    CHECK(queue->storage.max_capacity <= SIZE_MAX / sizeof(IOJob));
+    check_JobStorage_invariants(&queue->storage);
     
     CHECK(queue->len <= queue->storage.capacity);
     
@@ -1444,9 +1443,7 @@ static void check_zero_state(const IOQueue *queue)
 {
     CHECK(queue->head == 0);
     CHECK(queue->len == 0);
-    CHECK(queue->storage.data == NULL);
-    CHECK(queue->storage.capacity == 0);
-    CHECK(queue->storage.max_capacity == 0);
+    check_JobStorage_zero_state(&queue->storage);
 }
 
 static QueueSnapshot queue_snapshot_save(const IOQueue *queue)

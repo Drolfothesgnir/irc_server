@@ -7,6 +7,9 @@
 #include "test_assert.h"
 #include "test_allocator.h"
 #include "test_bitset.h"
+#include "test_typed_storage_checks.h"
+
+DEFINE_TYPED_STORAGE_CHECKS(BlockStorage, ArenaBlock)
 
 #define DEFAULT_MAX_BLOCKS 1024
 
@@ -107,11 +110,7 @@ static void test_init_zero_init_block_cap(void)
 
 static void check_arena_invariants(const BlockArena *arena)
 {
-    /* JobStorage invariants check */
-    CHECK((arena->storage.data == NULL) ==
-            (arena->storage.capacity == 0));
-    CHECK(arena->storage.capacity <= arena->storage.max_capacity);
-    CHECK(arena->storage.max_capacity <= SIZE_MAX / sizeof(ArenaBlock));
+    check_BlockStorage_invariants(&arena->storage);
     
     /* Checking the free chain validity */
     CHECK(arena->free_count <= arena->storage.capacity);
@@ -123,10 +122,7 @@ static void check_arena_invariants(const BlockArena *arena)
 
 static void check_zero_state(const BlockArena *arena)
 {
-    /* JobStorage zero state check */
-    CHECK(arena->storage.data == NULL);
-    CHECK(arena->storage.capacity == 0);
-    CHECK(arena->storage.max_capacity == 0);
+    check_BlockStorage_zero_state(&arena->storage);
 
     /* BlockArena zero state check */
     CHECK(arena->free_head == 0);

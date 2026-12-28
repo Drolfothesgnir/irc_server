@@ -5,9 +5,11 @@
 #include "typed_list.h"
 #include "test_assert.h"
 #include "test_allocator.h"
+#include "test_typed_storage_checks.h"
 
 DECLARE_TYPED_LIST(IntList, int)
 DEFINE_TYPED_LIST(IntList, int)
+DEFINE_TYPED_STORAGE_CHECKS(IntListStorage, int)
 
 #define INT_STORAGE_SIZE_LIMIT (SIZE_MAX / sizeof(int))
 
@@ -878,22 +880,15 @@ static void test_clear_preserves_elements(void)
 static void check_list_invariants(const IntList *list)
 {
     CHECK(list != NULL);
-    CHECK(list->storage.capacity <= list->storage.max_capacity);
-    CHECK(list->storage.max_capacity <= SIZE_MAX / sizeof(int));
-    CHECK(
-        (list->storage.data == NULL) ==
-        (list->storage.capacity == 0)
-    );
     CHECK(list->len <= list->storage.capacity);
+    check_IntListStorage_invariants(&list->storage);
 }
 
 static void check_list_zero_state(const IntList *list)
 {
     CHECK(list != NULL);
     CHECK(list->len == 0);
-    CHECK(list->storage.data == NULL);
-    CHECK(list->storage.capacity == 0);
-    CHECK(list->storage.max_capacity == 0);
+    check_IntListStorage_zero_state(&list->storage);
 }
 
 static void check_two_items(const IntList *list)
