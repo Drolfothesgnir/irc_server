@@ -57,7 +57,7 @@ static Bitset set;
 
 int main(void)
 {
-    bitset_init(&set, DEFAULT_MAX_BLOCKS);
+    bitset_init(&set, (DEFAULT_MAX_BLOCKS + 63) / 64);
 
     test_init_zero_init_block_cap();
     test_init_zero_cap_zero_max_cap();
@@ -88,7 +88,7 @@ static void test_init_zero_init_block_cap(void)
     CHECK(result == BLOCK_ARENA_OK);
 
     check_no_alloc();
-    /* BlockStorage zero state check */
+
     CHECK(arena.storage.data == NULL);
     CHECK(arena.storage.capacity == 0);
     CHECK(arena.storage.max_capacity == DEFAULT_MAX_BLOCKS);
@@ -184,25 +184,35 @@ static void test_init_alloc_failed(void)
     report_pass(__func__);
 }
 
-static void test_init_ok(void)
+static void check_init_ok(size_t initial_blocks, size_t max_blocks)
 {
     BlockArena arena = {0};
 
     BlockArenaResult result = block_arena_init(
         &arena,
-        16,
-        DEFAULT_MAX_BLOCKS
+        initial_blocks,
+        max_blocks
     );
     CHECK(result == BLOCK_ARENA_OK);
 
-    CHECK(arena.free_count == 16);
+    CHECK(arena.free_count == initial_blocks);
+    CHECK(arena.storage.capacity == initial_blocks);
+    CHECK(arena.storage.max_capacity == max_blocks);
+
     check_arena_invariants(&arena);
 
     destroy_and_check(&arena);
-
-    report_pass(__func__);
 }
 
+static void test_init_ok(void)
+{
+    check_init_ok(16, DEFAULT_MAX_BLOCKS);
+    check_init_ok(1, DEFAULT_MAX_BLOCKS);
+    check_init_ok(DEFAULT_MAX_BLOCKS, DEFAULT_MAX_BLOCKS);
+    check_init_ok(0, SIZE_MAX / sizeof(ArenaBlock));
+    
+    report_pass(__func__);
+}
 /* INIT END */
 
 
@@ -256,6 +266,8 @@ static void check_chain_validity(
     size_t next = head_idx;
 
     while (next != NO_BLOCK) {
+        CHECK(len_counter < len);
+
         const ArenaBlock *b = get_block(arena, next);
         next = b->next;
         len_counter++;
