@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <string.h>
 
 #include "block_arena.h"
 #include "test_assert.h"
@@ -14,6 +15,16 @@ DEFINE_TYPED_STORAGE_CHECKS(BlockStorage, ArenaBlock)
 #define DEFAULT_MAX_BLOCKS 1024
 
 /* UTILITIES */
+
+static ArenaBlock blocks_copy[DEFAULT_MAX_BLOCKS];
+
+typedef struct {
+    size_t free_count;
+    size_t free_head;
+    size_t capacity;
+    size_t max_capacity;
+    ArenaBlock *blocks;
+} ArenaSnapshot;
 
 static void check_chain_validity(
     const BlockArena *arena,
@@ -34,11 +45,21 @@ static const ArenaBlock *get_block(
     size_t i
 );
 
+static void arena_snapshot_save(
+    ArenaSnapshot *snapshot,
+    const BlockArena *arena
+);
+
+static void arena_snapshot_check_unchanged(
+    const ArenaSnapshot *snapshot,
+    const BlockArena *arena
+);
+
 static void destroy_and_check(BlockArena *arena);
 
 static void report_pass(const char *name);
 
-/* UTILITIES */
+/* UTILITIES END */
 
 
 
@@ -53,6 +74,21 @@ static void test_init_ok(void);
 
 /* INIT END */
 
+
+
+/* ENSURE AVAILABLE BYTES */
+
+static void test_ensure_available_bytes_max_capacity_reached_arena_empty(void); // arena empty, arena filled
+static void test_ensure_available_bytes_alloc_failed(void); // arena empty, arena filled
+static void test_ensure_available_bytes_ok(void); // needed == 0, needed < free_count, needed == free_count, needed > free_count
+
+/* ENSURE AVAILABLE BYTES END */
+
+
+
+/* WRITE UNCHECKED */
+/* WRITE UNCHECKED END */
+
 static Bitset set;
 
 int main(void)
@@ -65,6 +101,8 @@ int main(void)
     test_init_max_cap_too_big();
     test_init_alloc_failed();
     test_init_ok();
+
+    test_ensure_available_bytes_max_capacity_reached_arena_empty();
 
     bitset_destroy(&set);
 
@@ -217,6 +255,46 @@ static void test_init_ok(void)
 
 
 
+/* ENSURE AVAILABLE BYTES */
+
+static void test_ensure_available_bytes_max_capacity_reached_arena_empty(void)
+{
+    BlockArena arena = {0};
+    ArenaSnapshot snapshot = {0};
+
+    BlockArenaResult result = block_arena_init(
+        &arena,
+        16,
+        DEFAULT_MAX_BLOCKS
+    );
+    CHECK(result == BLOCK_ARENA_OK);
+
+    arena_snapshot_save(&snapshot, &arena);
+
+    size_t needed = DEFAULT_MAX_BLOCKS * BLOCK_ARENA_BLOCK_SIZE + 1;
+
+    alloc_stats_reset();
+
+    // failing allocation to verify that
+    // the max capacity is checked and reported first.
+    force_alloc_fail(1);
+    result = block_arena_ensure_available_bytes(&arena, needed);
+    force_alloc_fail(0);
+
+    CHECK(result == BLOCK_ARENA_MAX_CAPACITY);
+    check_no_alloc();
+    check_arena_invariants(&arena);
+    arena_snapshot_check_unchanged(&snapshot, &arena);
+
+    destroy_and_check(&arena);
+
+    report_pass(__func__);
+}
+
+/* ENSURE AVAILABLE BYTES END */
+
+
+
 /* UTILITIES */
 
 static void check_arena_invariants(const BlockArena *arena)
@@ -229,6 +307,11 @@ static void check_arena_invariants(const BlockArena *arena)
 
     /* Checking blocks consistency */
     check_unique_next(arena);
+
+    for (size_t i = 0; i < arena->storage.capacity; i++) {
+        const ArenaBlock *b = get_block(arena, i);
+        CHECK(b->used <= BLOCK_ARENA_BLOCK_SIZE);
+    }
 }
 
 static void check_zero_state(const BlockArena *arena)
@@ -294,6 +377,39 @@ static void check_unique_next(
 
         CHECK(bitset_test_and_set(&set, (uint64_t)b->next) == false);
     }
+}
+
+static void arena_snapshot_save(
+    ArenaSnapshot *snapshot,
+    const BlockArena *arena
+)
+{
+    snapshot->free_count = arena->free_count;
+    snapshot->free_head = arena->free_head;
+    snapshot->capacity = arena->storage.capacity;
+    snapshot->max_capacity = arena->storage.max_capacity;
+    snapshot->blocks = arena->storage.data;
+
+    for (size_t i = 0; i < arena->storage.capacity; i++)
+        blocks_copy[i] = arena->storage.data[i];
+}
+
+static void arena_snapshot_check_unchanged(
+    const ArenaSnapshot *snapshot,
+    const BlockArena *arena
+)
+{
+    CHECK(arena->free_count == snapshot->free_count);
+    CHECK(arena->free_head == snapshot->free_head);
+    CHECK(arena->storage.capacity == snapshot->capacity);
+    CHECK(arena->storage.max_capacity == snapshot->max_capacity);
+    CHECK(arena->storage.data == snapshot->blocks);
+
+    CHECK(memcmp(
+            arena->storage.data,
+            blocks_copy,
+            arena->storage.capacity * sizeof(ArenaBlock)
+        ) == 0);
 }
 
 static void destroy_and_check(BlockArena *arena)
