@@ -18,6 +18,7 @@
 #include "test_bitset.h"
 #include "test_allocator.h"
 #include "test_assert.h"
+#include "test_utils.h"
 
 #define N_WORDS_DEFAULT 16
 #define N_WORDS_MAX 1024
@@ -159,7 +160,6 @@ static void check_initialized_state(const Bitset *set);
 static void add_all_cases_and_check(Bitset *set);
 static void add_all_cases_delete_and_check(Bitset *set);
 static void report_pass(const char *name);
-static uint64_t xorshift64(uint64_t *state);
 static void fill_background(Bitset *set, uint64_t *seed);
 
 /* UTILITIES END */
@@ -1247,15 +1247,6 @@ static void add_all_cases_delete_and_check(Bitset *set)
 static void report_pass(const char *name)
 {
     printf("[test_bitset]: %s passed.\n", name);
-}
-
-// State must be initialized to any non-zero 64-bit value
-static uint64_t xorshift64(uint64_t *state) {
-    uint64_t x = *state;
-    x ^= x << 13;
-    x ^= x >> 7;
-    x ^= x << 17;
-    return *state = x;
 }
 
 static void fill_background(Bitset *set, uint64_t *seed)

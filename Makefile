@@ -34,6 +34,7 @@ TEST_SRCS += modules/tcp/modules/block_arena/tests/test_block_arena.c
 
 TEST_SUPPORT_SRCS += tests/support/test_allocator.c
 TEST_SUPPORT_SRCS += tests/support/test_bitset.c
+TEST_SUPPORT_SRCS += tests/support/test_utils.c
 
 TEST_BINS := $(TEST_SRCS:.c=.out)
 

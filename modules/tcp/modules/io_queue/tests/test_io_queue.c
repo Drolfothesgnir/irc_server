@@ -7,6 +7,7 @@
 #include "test_assert.h"
 #include "test_allocator.h"
 #include "test_typed_storage_checks.h"
+#include "test_utils.h"
 
 DEFINE_TYPED_STORAGE_CHECKS(JobStorage, IOJob)
 
@@ -1224,12 +1225,7 @@ static uint32_t rng_state;
 
 static uint32_t rng_next(void)
 {
-    uint32_t x = rng_state;
-    x ^= x << 13;
-    x ^= x >> 17;
-    x ^= x << 5;
-    rng_state = x;
-    return x;
+    return xorshift32(&rng_state);
 }
 
 /* Returns a value in [0, n). */
